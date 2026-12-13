@@ -187,6 +187,11 @@ body:not(.has-gc) .game-only { display: none !important; }
 .pact { grid-column: 1 / -1; display: flex; gap: 6px; }
 .pact button { padding: 3px 8px; font-size: 12px; }
 .pact button.star.on { color: #ffd34d; border-color: #806a26; }
+.demo-check { margin-top: 8px; font-size: 13px; }
+.mini-preview { position: fixed; right: 14px; bottom: 14px; z-index: 40; width: min(320px, 46vw); background: #0b0d12; border: 1px solid #ff3d57; border-radius: 12px; overflow: hidden; box-shadow: 0 10px 34px rgba(0,0,0,.6); }
+.mini-preview canvas { display: block; width: 100%; aspect-ratio: 16 / 9; cursor: pointer; background: #000; }
+.mini-bar { display: flex; align-items: center; justify-content: space-between; gap: 6px; padding: 3px 4px 3px 9px; font-size: 11.5px; color: var(--muted); }
+.mini-bar button { padding: 1px 7px; }
 .air-state { background: #0e121a; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; font-size: 13px; }
 .air-state.on { color: #ff8597; border-color: #6b2a35; }
 .card .sub { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }

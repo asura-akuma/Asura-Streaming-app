@@ -527,6 +527,7 @@ function leaveStudio(skipNotify) {
   hostConn = null;
   pendingInviteTo = null;
   ROLE = null;
+  if (setupMini.update) setupMini.update();
   keepAwake(false);
   document.body.classList.remove('is-host', 'is-guest', 'is-phonecam');
   setView(me ? 'home' : 'auth');
@@ -1205,7 +1206,7 @@ function pathRound(x, y, w, h, r) {
   else cx.rect(x, y, w, h);
 }
 function drawMedia(el, x, y, w, h, fit, mirror) {
-  const vw = el.videoWidth, vh = el.videoHeight;
+  const vw = el.videoWidth || el.width, vh = el.videoHeight || el.height; // video, or a canvas (examples)
   let sx = 0, sy = 0, sw = vw, sh = vh, dx = x, dy = y, dw = w, dh = h;
   const sr = vw / vh, dr = w / h;
   if (fit === 'cover') {
@@ -1340,13 +1341,107 @@ function screenRects(n, W, H, k) {
   return g;
 }
 
+/* ---------------- example mode: sample friends, game screens and faces (preview only) */
+const DEMO_NAMES = ['Example friend 1', 'Example friend 2', 'Example friend 3'];
+const demoCast = [];
+const demoCanvases = new Map();
+// Sample friends follow your own choices: if your screen / face is on, theirs are too.
+function demoPeople() {
+  const real = people.size - 1;
+  const want = Math.max(0, 3 - real); // fill the studio up to 4 people
+  while (demoCast.length < DEMO_NAMES.length) {
+    const i = demoCast.length;
+    demoCast.push({ key: 'demo' + i, userId: -1 - i, name: DEMO_NAMES[i], color: COLORS[(i + 1) % COLORS.length], air: {}, demo: true });
+  }
+  const mine = people.get('me');
+  const a = mine ? mine.air : { screen: true, face: true };
+  return demoCast.slice(0, want).map((d) => Object.assign(d, { air: { screen: a.screen || screensOnAir().length > 0, face: a.face } }));
+}
+function demoCanvas(key, w, h) {
+  let c = demoCanvases.get(key);
+  if (!c) { c = document.createElement('canvas'); c.width = w; c.height = h; demoCanvases.set(key, c); }
+  return c;
+}
+// a simple moving "game": sky, hills, a runner, coins, and a HUD
+function demoScreen(p) {
+  const c = demoCanvas('s:' + p.key, 640, 360), g = c.getContext('2d');
+  const t = performance.now() / 1000, hue = (parseInt(p.color.slice(1), 16) % 360);
+  const sky = g.createLinearGradient(0, 0, 0, 360);
+  sky.addColorStop(0, `hsl(${hue},60%,30%)`);
+  sky.addColorStop(1, `hsl(${(hue + 40) % 360},70%,60%)`);
+  g.fillStyle = sky;
+  g.fillRect(0, 0, 640, 360);
+  g.fillStyle = `hsl(${hue},40%,22%)`;
+  g.beginPath();
+  g.moveTo(0, 360);
+  for (let x = 0; x <= 640; x += 20) g.lineTo(x, 270 + 22 * Math.sin((x + t * 90) / 70));
+  g.lineTo(640, 360);
+  g.fill();
+  g.fillStyle = '#ffd34d';
+  for (let i = 0; i < 6; i++) {
+    const x = (i * 130 - t * 120) % 780 + 700;
+    g.beginPath();
+    g.arc(x % 780 - 70, 200 + 18 * Math.sin(i + t * 2), 9, 0, 7);
+    g.fill();
+  }
+  const jump = Math.abs(Math.sin(t * 2.4)) * 50;
+  g.fillStyle = '#fff';
+  g.fillRect(150, 236 - jump, 34, 40);
+  g.fillStyle = p.color;
+  g.fillRect(156, 244 - jump, 22, 12);
+  g.fillStyle = 'rgba(0,0,0,.45)';
+  g.fillRect(0, 0, 640, 34);
+  g.fillStyle = '#fff';
+  g.font = 'bold 18px system-ui, sans-serif';
+  g.textBaseline = 'middle';
+  g.fillText(`EXAMPLE GAME · ${p.name}`, 12, 17);
+  g.textAlign = 'right';
+  g.fillText(`★ ${Math.floor(t * 7) % 1000}`, 628, 17);
+  g.textAlign = 'left';
+  return c;
+}
+function demoFace(p) {
+  const c = demoCanvas('f:' + p.key, 240, 240), g = c.getContext('2d');
+  const t = performance.now() / 1000, bob = Math.sin(t * 2 + p.name.length) * 6;
+  g.fillStyle = '#2a3142';
+  g.fillRect(0, 0, 240, 240);
+  g.fillStyle = p.color;
+  g.beginPath();
+  g.arc(120, 250, 95, Math.PI, 0); // shoulders
+  g.fill();
+  g.fillStyle = '#f1c9a5';
+  g.beginPath();
+  g.arc(120, 105 + bob, 55, 0, 7); // head
+  g.fill();
+  g.fillStyle = '#222';
+  g.beginPath();
+  g.arc(100, 98 + bob, 6, 0, 7);
+  g.arc(140, 98 + bob, 6, 0, 7);
+  g.fill();
+  g.strokeStyle = '#222';
+  g.lineWidth = 4;
+  g.beginPath();
+  g.arc(120, 115 + bob, 18, 0.2, Math.PI - 0.2);
+  g.stroke();
+  return c;
+}
+
 function frame() {
   const W = comp.width, H = comp.height, k = H / 720;
   cx.fillStyle = '#0b0d12';
   cx.fillRect(0, 0, W, H);
 
-  const screens = screensOnAir().slice(0, MAX_SCREENS);
-  const faces = [...people.values()].filter((p) => p.air.face).map((p) => ({ p, cam: camOf(p) })).filter((f) => f.cam);
+  // Example mode (preview only): sample friends fill the studio, and anyone with nothing shared gets a sample picture
+  const demoOn = !!s.demo && !live;
+  const cast = demoOn ? [...people.values(), ...demoPeople()] : [...people.values()];
+  const onAirScreens = demoOn
+    ? [...screensOnAir(), ...demoPeople().filter((p) => p.air.screen)]
+    : screensOnAir();
+  const screens = onAirScreens.slice(0, MAX_SCREENS);
+  const faces = cast.filter((p) => p.air.face)
+    .map((p) => ({ p, cam: camOf(p) || (demoOn ? { el: demoFace(p), mirror: false } : null) }))
+    .filter((f) => f.cam);
+  const screenEl = (p) => screenOf(p) || (demoOn ? demoScreen(p) : null);
 
   if (!screens.length) {
     // no game screens: everyone's faces as a video-call grid
@@ -1382,7 +1477,7 @@ function frame() {
   }
 
   const rects = screenRects(screens.length, W, H, k);
-  const tiles = screens.map((p, i) => ({ p, el: screenOf(p), r: rects[i].r, inset: !!rects[i].inset }));
+  const tiles = screens.map((p, i) => ({ p, el: screenEl(p), r: rects[i].r, inset: !!rects[i].inset }));
   tiles.filter((t) => !t.inset).forEach((t) => drawPov(t, k));
   // white dividers between equal tiles
   if (s.layout !== 'spotlight' && tiles.length > 1) {
@@ -1550,9 +1645,43 @@ function tick() {
   frameNo++;
   frame();
   enhance();
+  if (miniOn && frameNo % 2 === 0) drawMini();
+  if (frameNo % 15 === 0 && setupMini.check) setupMini.check(); // e.g. the panel grew without scrolling
   if (frameNo % 3 === 0) meters();
   if (frameNo % Math.round(1000 / tickMs) === 0) { autoLight(); everySecond(); }
 }
+/* Floating preview: when the big preview scrolls out of sight (phones, small windows), a small
+   copy follows you while you change layout, cameras, enhancer… Tap it to jump back up. */
+let miniOn = false, miniClosed = false, programVisible = true, miniCtx = null;
+function setupMini() {
+  const box = $('#miniPreview');
+  miniCtx = $('#miniCanvas').getContext('2d');
+  const update = () => {
+    miniOn = ROLE === 'host' && !programVisible && !miniClosed;
+    box.hidden = !miniOn;
+  };
+  const check = () => {
+    const r = out.getBoundingClientRect();
+    const seen = Math.min(r.bottom, innerHeight) - Math.max(r.top, 0); // visible height of the big preview
+    const vis = r.height > 0 && seen > r.height * 0.25;
+    if (vis === programVisible) return;
+    programVisible = vis;
+    if (vis) miniClosed = false; // show it again next time you scroll down
+    update();
+  };
+  addEventListener('scroll', check, { passive: true });
+  addEventListener('resize', check);
+  setupMini.check = check;
+  $('#miniCanvas').onclick = () => out.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  $('#miniClose').onclick = () => { miniClosed = true; update(); };
+  setupMini.update = update;
+}
+function drawMini() {
+  const c = miniCtx.canvas;
+  miniCtx.drawImage(out, 0, 0, c.width, c.height);
+  $('#miniLabel').textContent = live && live.started ? '🔴 LIVE' : s.demo ? 'Preview · example' : 'Live preview';
+}
+
 function meters() {
   for (const id in ch) {
     const c = ch[id];
@@ -2024,6 +2153,13 @@ function bindHostUI() {
       f.micEl.play().catch(() => {});
     }
   };
+  $('#demoMode').checked = !!s.demo;
+  $('#demoMode').onchange = (e) => {
+    s.demo = e.target.checked;
+    saveSettings();
+    if (s.demo) toast('Example on: sample games and friends show in the preview only. They never go on the real stream.', 6000);
+  };
+  setupMini();
   $('#sceneAll').onclick = () => scene('all');
   $('#sceneMe').onclick = () => scene('me');
   $('#sceneFaces').onclick = () => scene('faces');

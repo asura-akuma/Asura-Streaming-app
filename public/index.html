@@ -77,6 +77,11 @@
       <div id="guestEmpty" class="guest-only empty"></div>
     </div>
     <div id="stats" class="stats host-only">Preview · not live</div>
+    <label class="check host-only demo-check"><input type="checkbox" id="demoMode"> 👀 Show example – sample games and friends in the preview to try layouts (never on the real stream)</label>
+    <div id="miniPreview" class="mini-preview host-only" hidden>
+      <canvas id="miniCanvas" width="384" height="216" title="Tap to go back to the big preview"></canvas>
+      <div class="mini-bar"><span id="miniLabel">Live preview</span><button id="miniClose" class="ghost sm" title="Hide">✕</button></div>
+    </div>
     <p id="guestConn" class="conn guest-only">Connecting…</p>
     <p class="hint host-only phone-only">Hosting from a phone: this screen builds the stream, so Android may slow it down while another app (your game) is in front. Best: host on a second phone/tablet or a computer and play on this one. If you host and play on the same phone, use “🎮 Stream my phone game” below instead.</p>
     <p class="hint host-only web-only">Tip: keep this window open while you play (a second monitor is ideal). A minimised browser may pause the video – the Windows app doesn't have this problem.</p>
