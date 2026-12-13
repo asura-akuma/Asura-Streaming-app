@@ -18,6 +18,7 @@ const { WebSocketServer } = require('ws');
 const { DatabaseSync } = require('node:sqlite');
 const createIngest = require('./lib/ingest');
 const { FeedHub } = require('./lib/feeds');
+const { createFeedView } = require('./lib/feedview');
 
 const PORT = Number(process.env.PORT) || 4000;
 const HTTPS_PORT = Number(process.env.HTTPS_PORT) || 4443;
@@ -439,9 +440,8 @@ function connById(p, id) {
   const m = p.members.get(id);
   return m ? m.conn : null;
 }
-function closeFeed(partyId) {
-  const f = feeds.feeds.get(partyId);
-  if (f) f.ws.close();
+function closeFeed(partyId, userId) {
+  feeds.close(partyId, userId);
 }
 function endParty(p) {
   closeFeed(p.id);
@@ -457,8 +457,7 @@ function leaveParty(conn, p) {
   if (p.host === conn) return endParty(p);
   if (p.members.delete(conn.id)) {
     conn.parties.delete(p.id);
-    const f = feeds.feeds.get(p.id);
-    if (f && f.user.id === conn.user.id && ![...p.members.values()].some((x) => x.conn.user.id === conn.user.id)) closeFeed(p.id);
+    if (![...p.members.values()].some((x) => x.conn.user.id === conn.user.id)) closeFeed(p.id, conn.user.id);
     if (p.coStream.delete(conn.user.id)) send(p.host.ws, { type: 'co-stream', party: p.id, user: { id: conn.user.id, username: conn.user.username }, on: false });
     send(p.host.ws, { type: 'member-left', party: p.id, conn: conn.id });
   }
@@ -609,19 +608,30 @@ ingestWss.on('connection', createIngest({
     const p = parties.get(String(m.party || ''));
     if (!p) return 'Your studio was closed. Open it again and invite your friend.';
     if (p.host.user.id !== user.id) return 'Only the host can go live.';
-    return feeds.get(p.id); // null → stream only your own game
+    // phone + phone stream: the first friend's phone game goes next to the host's (null → only the host's game)
+    return feeds.list(p.id).find((f) => f.user.id !== user.id) || null;
   },
   onFeed: (ws, m) => {
     const user = userFromToken(m.token);
     const p = parties.get(String(m.party || ''));
-    if (!p) return 'The studio you joined was closed.';
-    const isPlayer2 = [...p.members.values()].some((x) => x.slot === 'friend' && x.conn.user.id === user.id);
-    if (!isPlayer2) return 'Join your friend\'s studio first.';
-    const existing = feeds.feeds.get(p.id);
-    if (existing && existing.user.id !== user.id && existing.ws.readyState === 1) {
-      return `${existing.user.username} is already sending their phone game. A phone stream can show two phone games.`;
-    }
+    if (!p) return 'The studio was closed.';
+    const inStudio = p.host.user.id === user.id || [...p.members.values()].some((x) => x.slot === 'friend' && x.conn.user.id === user.id);
+    if (!inStudio) return 'Join your friend\'s studio first.';
     return feeds.register(p.id, user, ws);
+  },
+}));
+// The studio host watching phone games (each friend's, or their own phone's) as video
+const feedViewWss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 });
+feedViewWss.on('connection', createFeedView({
+  ffmpegPath: FFMPEG,
+  log: () => {},
+  check: (m) => {
+    const user = userFromToken(m.token);
+    if (!user) return 'Please log in again.';
+    const p = parties.get(String(m.party || ''));
+    if (!p) return 'The studio was closed.';
+    if (p.host.user.id !== user.id) return 'Only the host can watch phone games.';
+    return feeds.get(p.id, Number(m.user)) || 'That phone game is not connected.';
   },
 }));
 
@@ -636,7 +646,7 @@ setInterval(() => {
 function attachWs(server) {
   server.on('upgrade', (req, socket, head) => {
     const { pathname } = new URL(req.url, 'http://localhost');
-    const wss = pathname === '/ws' ? socketWss : pathname === '/ingest' ? ingestWss : null;
+    const wss = pathname === '/ws' ? socketWss : pathname === '/ingest' ? ingestWss : pathname === '/feedview' ? feedViewWss : null;
     if (!wss) return socket.destroy();
     wss.handleUpgrade(req, socket, head, (ws) => wss.emit('connection', ws, req));
   });

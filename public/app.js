@@ -12,8 +12,14 @@ const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
 
 const NATIVE = window.studioNative || null; // Windows app bridge (desktop/preload.js)
 const IS_MOBILE = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent) || (navigator.maxTouchPoints > 1 && /Mac/.test(navigator.platform));
-const CAN_SHARE_SCREEN = NATIVE ? true : !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !IS_MOBILE;
+// Android app: the game screen is recorded by native code (GameCapture plugin) and sent through the server
+const PHONE_SCREEN = (() => {
+  const c = window.Capacitor;
+  try { return !!(c && c.isNativePlatform && c.isNativePlatform() && c.getPlatform() === 'android' && c.Plugins && c.Plugins.GameCapture); } catch { return false; }
+})();
+const CAN_SHARE_SCREEN = NATIVE || PHONE_SCREEN ? true : !!(navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) && !IS_MOBILE;
 if (NATIVE) document.body.classList.add('is-desktop');
+if (PHONE_SCREEN) document.body.classList.add('phone-screen');
 if (!CAN_SHARE_SCREEN) document.body.classList.add('no-screen');
 if (!window.isSecureContext || !navigator.mediaDevices) $('#secureWarn').hidden = false;
 
@@ -226,10 +232,14 @@ function onNet(m) {
       break;
     case 'phone-feed':
       if (m.party !== party || ROLE !== 'host') break;
-      friendFeedReady = !!m.ready;
-      friendFeedName = m.user.username;
-      renderFriendFeed();
-      if (m.ready) toast(`${m.user.username}'s phone game is connected`);
+      if (m.ready) openPhoneGame(m.user);
+      else closePhoneGame(m.user.id);
+      if (me && m.user.id !== me.id) { // a friend's phone game can also go into "Stream my phone game"
+        friendFeedReady = !!m.ready;
+        friendFeedName = m.user.username;
+        renderFriendFeed();
+      }
+      if (m.ready && me && m.user.id !== me.id) toast(`${m.user.username}'s phone game is connected`);
       break;
     case 'co-stream':
       if (m.party !== party) break;
@@ -564,7 +574,8 @@ function pickNativeSource() {
 }
 
 async function startScreen() {
-  if (!CAN_SHARE_SCREEN) return toast('Screen sharing works on a computer. Phones can send their camera and mic.');
+  if (!CAN_SHARE_SCREEN) return toast('Screen sharing works on a computer or in the Android app. This device can send its camera and mic.');
+  if (PHONE_SCREEN) return startPhoneScreen();
   try {
     let st;
     if (NATIVE) {
@@ -594,7 +605,38 @@ async function startScreen() {
   }
   sourcesChanged();
 }
+/* Android app: the phone's game screen + game sound go to the server, which passes them to the
+   studio host (lib/feedview.js). Camera and mic keep going through the normal connection. */
+async function startPhoneScreen() {
+  if (!party) return toast('Open a studio or join one first.');
+  if (gcState !== 'off') return toast('Your phone screen is already being shared.');
+  gcRole = 'studio';
+  local.phoneScreen = 'starting';
+  sourcesChanged();
+  try {
+    const r = await GC.start({
+      wsUrl: wsUrl('/ingest'),
+      start: { type: 'start', token, mode: 'feed', party, mime: 'video/x-flv' },
+      height: 720, fps: 30, videoBitrate: 3000,
+      gameAudio: true, mic: false, cameraBubble: false,
+    });
+    gcState = 'connecting';
+    if (r && !r.gameAudio) toast('This phone can\'t record game sound (Android 10 or newer is needed). The picture still works.', 8000);
+    toast('Now open your game. Come back here to stop sharing.', 6000);
+  } catch (e) {
+    gcRole = null;
+    local.phoneScreen = null;
+    sourcesChanged();
+    toast(e.message || String(e), 8000);
+  }
+}
 function stopScreen() {
+  if (local.phoneScreen) {
+    if (GC && gcState !== 'off') GC.stop();
+    local.phoneScreen = null;
+    sourcesChanged();
+    return;
+  }
   stopStream(local.screen);
   local.screen = null;
   attach(localScreenEl, []);
@@ -658,7 +700,8 @@ function setState(id, on, text) {
   el.classList.toggle('on', on);
 }
 function sourcesChanged() {
-  setState('#screenState', !!local.screen, local.screen && !local.screen.getAudioTracks().length ? 'on · no sound' : 'on · with sound');
+  if (local.phoneScreen) setState('#screenState', true, local.phoneScreen === 'live' ? 'on · phone game' : local.phoneScreen === 'standby' ? 'on · waiting' : 'starting…');
+  else setState('#screenState', !!local.screen, local.screen && !local.screen.getAudioTracks().length ? 'on · no sound' : 'on · with sound');
   setState('#camState', !!local.cam, local.facing === 'environment' ? 'on · back' : 'on');
   setState('#micState', !!local.mic);
   if (ROLE === 'guest') { syncGuestTracks(); updateGuestStage(); }
@@ -719,8 +762,10 @@ function personOfPeer(peer) {
   return null;
 }
 function screenOf(p) {
-  if (p.key === 'me') return local.screen && ready(localScreenEl) ? localScreenEl : null;
-  return p.peer && p.peer.status.screen && ready(p.peer.screenEl) ? p.peer.screenEl : null;
+  if (p.key === 'me' && local.screen && ready(localScreenEl)) return localScreenEl;
+  if (p.key !== 'me' && p.peer && p.peer.status.screen && ready(p.peer.screenEl)) return p.peer.screenEl;
+  const g = phoneGames.get(p.userId);
+  return g && g.el.readyState >= 2 && g.el.videoWidth > 0 ? g.el : null;
 }
 function camOf(p) {
   const remote = (x) => (x && x.status.cam && ready(x.camEl) ? { el: x.camEl, mirror: s.mirror && x.status.facing !== 'environment', peer: x } : null);
@@ -730,7 +775,94 @@ function camOf(p) {
   }
   return remote(p.phone) || remote(p.peer);
 }
-function hasScreen(p) { return p.key === 'me' ? !!local.screen : !!(p.peer && p.peer.status.screen); }
+function hasScreen(p) { return phoneGames.has(p.userId) || (p.key === 'me' ? !!local.screen : !!(p.peer && p.peer.status.screen)); }
+function personByUser(userId) {
+  for (const p of people.values()) if (p.userId === userId) return p;
+  return null;
+}
+
+/* ---------------- phone games (Android app "Share game screen"), played through MediaSource */
+const phoneGames = new Map(); // userId -> { el, ms, sb, q, ws, src }
+function openPhoneGame(user) {
+  closePhoneGame(user.id);
+  if (!window.MediaSource) return toast('This browser can\'t play phone games. Use Chrome or Edge.');
+  const g = { user, el: document.createElement('video'), ms: new MediaSource(), sb: null, q: [], ws: null, src: null };
+  g.el.playsInline = true;
+  g.el.autoplay = true;
+  g.el.style.cssText = 'position:fixed;left:0;top:0;width:2px;height:2px;opacity:0;pointer-events:none';
+  document.body.appendChild(g.el);
+  g.el.src = URL.createObjectURL(g.ms);
+  phoneGames.set(user.id, g);
+  // game sound goes only into the mixer (not your speakers)
+  try { g.src = ac.createMediaElementSource(g.el); } catch {}
+  const p = personByUser(user.id);
+  if (p && g.src) setChannelNode(p.key + ':game', g.src);
+
+  const ws = (g.ws = new WebSocket(wsUrl('/feedview')));
+  ws.binaryType = 'arraybuffer';
+  ws.onopen = () => ws.send(JSON.stringify({ token, party, user: user.id }));
+  ws.onmessage = (e) => {
+    if (typeof e.data === 'string') {
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.type === 'codecs') addSourceBuffer(g, m.codecs);
+      else if (m.type === 'error') toast(`${user.username}'s phone game: ${m.message}`, 8000);
+      return;
+    }
+    g.q.push(new Uint8Array(e.data));
+    pumpPhoneGame(g);
+  };
+  ws.onclose = () => { if (phoneGames.get(user.id) === g) closePhoneGame(user.id); };
+  renderPeople();
+}
+function addSourceBuffer(g, codecs) {
+  const go = () => {
+    const type = `video/mp4; codecs="${codecs}"`;
+    try {
+      g.sb = g.ms.addSourceBuffer(MediaSource.isTypeSupported(type) ? type : 'video/mp4; codecs="avc1.42e01f,mp4a.40.2"');
+      g.sb.mode = 'segments';
+      g.sb.addEventListener('updateend', () => { keepLive(g); pumpPhoneGame(g); });
+      pumpPhoneGame(g);
+    } catch (e) { toast('Could not play the phone game: ' + e.message); }
+  };
+  if (g.ms.readyState === 'open') go(); else g.ms.addEventListener('sourceopen', go, { once: true });
+}
+function pumpPhoneGame(g) {
+  if (!g.sb || g.sb.updating || !g.q.length || g.ms.readyState !== 'open') return;
+  const parts = g.q.splice(0);
+  let n = 0;
+  for (const x of parts) n += x.length;
+  const buf = new Uint8Array(n);
+  let o = 0;
+  for (const x of parts) { buf.set(x, o); o += x.length; }
+  try { g.sb.appendBuffer(buf); } catch (e) { if (e.name === 'QuotaExceededError') g.q.unshift(buf); }
+}
+// stay close to live: jump ahead if more than a second behind, and drop old video
+function keepLive(g) {
+  const b = g.el.buffered;
+  if (!b.length) return;
+  const end = b.end(b.length - 1);
+  if (g.el.currentTime < b.start(0) || end - g.el.currentTime > 1.2) g.el.currentTime = Math.max(b.start(b.length - 1), end - 0.25);
+  if (g.el.paused) g.el.play().catch(() => { g.el.muted = true; g.el.play().catch(() => {}); });
+  if (!g.sb.updating && g.el.currentTime - b.start(0) > 30) {
+    try { g.sb.remove(b.start(0), g.el.currentTime - 10); } catch {}
+  }
+}
+function closePhoneGame(userId) {
+  const g = phoneGames.get(userId);
+  if (!g) return;
+  phoneGames.delete(userId);
+  try { g.ws.onclose = null; g.ws.close(); } catch {}
+  try { if (g.src) g.src.disconnect(); } catch {}
+  const p = personByUser(userId);
+  if (p) {
+    const c = ch[p.key + ':game'];
+    if (c && c.src === g.src) c.src = null;
+  }
+  g.el.removeAttribute('src');
+  g.el.load();
+  g.el.remove();
+  renderPeople();
+}
 function hasCam(p) { return p.key === 'me' ? !!(local.cam || (p.phone && p.phone.status.cam)) : !!((p.phone && p.phone.status.cam) || (p.peer && p.peer.status.cam)); }
 function screensOnAir() { return screenOrder.map((k) => people.get(k)).filter((p) => p && p.air.screen); }
 
@@ -767,6 +899,13 @@ function setChannel(id, stream) {
     c.src = ac.createMediaStreamSource(stream);
     c.src.connect(c.gain);
   }
+}
+function setChannelNode(id, node) {
+  const c = ensureChannel(id);
+  if (!c) return;
+  if (c.src) { try { c.src.disconnect(); } catch {} }
+  c.src = node;
+  if (node) node.connect(c.gain);
 }
 function applyGain(id) {
   const c = ch[id];
@@ -814,6 +953,7 @@ function dropPeer(id) {
   if (p && p.peer === peer) {
     // the friend left: their phone camera goes too
     if (p.phone) { const ph = p.phone; p.phone = null; dropPeer(ph.id); }
+    closePhoneGame(p.userId);
     removeChannel(p.key + ':mic');
     removeChannel(p.key + ':game');
     if (p.tile) p.tile.remove();
@@ -863,7 +1003,7 @@ async function hostAnswer(peer, sdp) {
     else if (i === 2) attach(peer.camEl, [e.track]);
     else if (i === 1) {
       attach(peer.screenAudioEl, [e.track]); // remote audio must be playing (muted) for Web Audio to receive it
-      if (own) setChannel(p.key + ':game', st);
+      if (own && !phoneGames.has(p.userId)) setChannel(p.key + ':game', st);
     } else if (i === 3) {
       attach(peer.micEl, [e.track]);
       if (own) { setChannel(p.key + ':mic', st); peer.micEl.muted = !s.monitorFriend; }
@@ -1000,7 +1140,10 @@ function renderPeople() {
     // preview: their screen, or their face
     const v = t.querySelector('video');
     const src = screenOf(p) || (camOf(p) || {}).el || null;
-    const track = src && src.srcObject ? src.srcObject.getVideoTracks()[0] : null;
+    let track = src && src.srcObject ? src.srcObject.getVideoTracks()[0] : null;
+    if (src && !src.srcObject && src.captureStream) { // a phone game (MediaSource) – preview a copy of it
+      try { src.capture = src.capture || src.captureStream(); track = src.capture.getVideoTracks()[0] || null; } catch {}
+    }
     const cur = v.srcObject && v.srcObject.getVideoTracks()[0];
     if (cur !== track) { v.srcObject = track ? new MediaStream([track]) : null; if (track) v.play().catch(() => {}); }
     t.querySelector('.pv span').hidden = !!track;
@@ -1770,6 +1913,18 @@ function bindGameCapture() {
   $('#gcSend').onclick = gcStartGuest;
   $('#gcSendStop').onclick = gcStop;
   GC.addListener('state', (e) => {
+    if (gcRole === 'studio') { // "Share game screen" in the studio
+      if (e.state === 'live' || e.state === 'standby') { gcState = e.state; local.phoneScreen = e.state; }
+      else if (e.state === 'connecting') gcState = 'connecting';
+      else {
+        gcState = 'off';
+        gcRole = null;
+        local.phoneScreen = null;
+        if (e.state === 'error' && e.message) toast(e.message, 9000);
+      }
+      sourcesChanged();
+      return;
+    }
     const host = gcRole === 'host';
     switch (e.state) {
       case 'connecting': setGcUI('connecting'); break;
@@ -1988,7 +2143,7 @@ async function syncGuestTracks() {
     local.mic && local.mic.getAudioTracks()[0],
   ];
   await Promise.all(tr.map((t, i) => gtx[i].sender.replaceTrack(t || null).catch(() => {})));
-  sendSignal(hostConn, { type: 'status', status: { screen: !!tr[0], cam: !!tr[2], mic: !!tr[3], facing: local.facing } });
+  sendSignal(hostConn, { type: 'status', status: { screen: !!tr[0], phoneScreen: !!local.phoneScreen, cam: !!tr[2], mic: !!tr[3], facing: local.facing } });
 }
 async function tuneSenders() {
   if (!gpc || !gtx.length) return;

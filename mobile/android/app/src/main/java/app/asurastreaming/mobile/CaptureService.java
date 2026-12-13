@@ -490,6 +490,9 @@ public class CaptureService extends Service {
                     requestKeyframe();
                     emitState("live", null);
                     break;
+                case "keyframe": // another viewer joined the same phone game
+                    requestKeyframe();
+                    break;
                 case "standby":
                     synchronized (lock) { sending = false; }
                     emitState("standby", null);

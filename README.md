@@ -103,6 +103,17 @@ npm run android:apk  # → mobile\android\app\build\outputs\apk\debug\app-debug.
 ```
 Send the APK to your phone or your friend's phone and install it (allow "install unknown apps"). For the Play Store, open it in Android Studio (`npm run android:open`) and build a signed release bundle.
 
+### Android in the 10-person studio (same buttons as a computer)
+In the Android app, **🎮 Share game screen** works like on a computer: allow "Start recording", open your game, and your phone game + game sound appear in the studio as your screen. Your camera and mic go through the normal connection, so the host can switch your 🖥 Screen / 🙂 Face / 🎙 Voice / 🎮 Sound on and off like anyone else's. The phone game travels through the server (it is only re-packed, not re-encoded), so it shows about 1–2 seconds after your voice.
+
+**Hosting from a phone** also works (invite, switches, layouts, enhancer, Go live). The phone that hosts builds the stream, so Android may slow it down while another app is in front: host on a second phone/tablet or a computer, or use **Stream my phone game** (below) when you host and play on the same phone.
+
+| Device | Join + camera/mic | Share game screen | Host the studio |
+|---|---|---|---|
+| Windows app / Chrome or Edge on a computer | ✅ | ✅ | ✅ |
+| Android app | ✅ | ✅ (through the server, ~1–2 s behind) | ✅ (best on a device you don't play on) |
+| iPhone / phone browsers | ✅ | ❌ (Apple/browsers don't allow it) | ✅ (best on a device you don't play on) |
+
 ### Streaming a mobile game from Android
 In the Android app, open the studio and use **🎮 Stream my phone game**:
 1. Press **● Go live from my phone**, allow the mic/camera, then allow **screen recording** ("Start now").
