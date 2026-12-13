@@ -13,7 +13,7 @@ All of them use the **same accounts, friends and invites**, so a Windows user ca
 
 ## ⬇️ Download
 
-Get the latest **Windows installer** and **Android APK** from the [Releases page](https://github.com/asura-akuma/asura-streaming/releases/latest).
+Get the latest **Windows installer** and **Android APK** from the [Releases page](https://github.com/asura-akuma/Asura-Streaming-app/releases/latest).
 
 ```
              ┌──────────── Online server (server.js) ─────────────┐
@@ -44,7 +44,7 @@ Everyone logs in with their own Asura account and connects their own YouTube cha
 The server must run on the internet. Your PC can't do this, because your friend can't reach it.
 
 ### Option A: Render.com (easiest)
-1. On render.com: **New → Blueprint**, then pick this GitHub repository. `render.yaml` sets everything up.
+1. On render.com: **New → Blueprint**, then pick the GitHub repository asura-akuma/Asura-Streaming-app. `render.yaml` sets everything up.
 2. Your address looks like `https://asura-streaming.onrender.com`. The Windows and phone apps in the Releases already point there; if Render gives you a different address, change it in the app (**App → Change server…**) or rebuild with yours.
 
 The *starter* plan ($7/month) keeps accounts on a disk and never sleeps. The *free* plan works for testing, but it sleeps when idle and loses accounts when it redeploys.
