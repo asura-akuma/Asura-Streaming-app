@@ -29,23 +29,26 @@ const PRESETS = {
   night: { sharp: 0.3, bright: 0.1, contrast: 1.04, sat: 1.12, vib: 0.25, warmth: 0.05, shadows: 0.6, auto: false },
   cinema: { sharp: 0.35, bright: -0.02, contrast: 1.2, sat: 0.92, vib: 0.1, warmth: 0.3, shadows: 0.05, auto: false },
 };
-const CHANNELS = { myGame: 'My game sound', myMic: 'My mic', friendGame: "Friend's game sound", friendMic: "Friend's mic" };
-const SLOT_LABEL = { friend: 'Player 2', 'phone-me': 'My phone camera', 'phone-friend': "Player 2's phone camera" };
+const SLOT_LABEL = { friend: 'Friend', 'phone-me': 'My phone camera', 'phone-friend': 'Phone camera' };
+const MAX_SCREENS = 4; // game screens on air at once (any of the up to 10 people)
+const COLORS = ['#ff3d57', '#408cff', '#2fc98a', '#ffb020', '#a66bff', '#ff6bd0', '#21c7d9', '#ff7a33', '#9ccc3a', '#e0e0e0'];
 
 /* ------------------------------------------------------------------ settings */
 const DEFAULTS = {
-  layout: 'side', fit: 'cover', camShape: 'circle', camSize: 0.26, smooth: 0.25,
+  layout: 'auto', fit: 'cover', camShape: 'circle', camSize: 0.26, smooth: 0.25,
   names: true, title: '', mirror: true, quality: '720p30',
   preset: 'auto', fx: { ...PRESETS.auto },
-  vol: { myGame: 1, myMic: 1, friendGame: 1, friendMic: 1 }, mute: {},
+  vol: {},
   monitorFriend: false, rtmp: 'rtmp://a.rtmp.youtube.com/live2', rtmpCustom: '',
 };
 const s = loadSettings();
 function loadSettings() {
   let v = {};
   try { v = JSON.parse(localStorage.getItem('asura.settings') || '{}') || {}; } catch {}
-  const out = { ...DEFAULTS, ...v, fx: { ...DEFAULTS.fx, ...(v.fx || {}) }, vol: { ...DEFAULTS.vol, ...(v.vol || {}) }, mute: { ...(v.mute || {}) } };
+  const out = { ...DEFAULTS, ...v, fx: { ...DEFAULTS.fx, ...(v.fx || {}) }, vol: { ...(v.vol || {}) } };
   if (!QUALITY[out.quality]) out.quality = DEFAULTS.quality;
+  // layouts from the 2-player version
+  out.layout = { side: 'auto', stack: 'stack', meBig: 'spotlight', frBig: 'spotlight', me: 'auto', fr: 'auto' }[out.layout] || (['auto', 'stack', 'spotlight'].includes(out.layout) ? out.layout : 'auto');
   return out;
 }
 function saveSettings() {
@@ -224,6 +227,7 @@ function onNet(m) {
     case 'phone-feed':
       if (m.party !== party || ROLE !== 'host') break;
       friendFeedReady = !!m.ready;
+      friendFeedName = m.user.username;
       renderFriendFeed();
       if (m.ready) toast(`${m.user.username}'s phone game is connected`);
       break;
@@ -262,7 +266,7 @@ function onNet(m) {
       break;
     case 'member-joined':
       if (m.party !== party || ROLE !== 'host') break;
-      newHostPeer(m.conn, m.slot, m.user.username);
+      newHostPeer(m.conn, m.slot, m.user.username, m.user.id);
       renderPeers();
       toast(`${m.user.username} joined (${SLOT_LABEL[m.slot]})`);
       break;
@@ -348,9 +352,10 @@ function renderFriends() {
 function renderInviteSelect() {
   const sel = $('#inviteSelect');
   const keep = sel.value;
-  const on = friends.filter((f) => f.status === 'friend' && f.online);
+  const inStudio = new Set([...people.values()].map((p) => p.userId));
+  const on = friends.filter((f) => f.status === 'friend' && f.online && !(ROLE === 'host' && inStudio.has(f.id)));
   sel.innerHTML = '';
-  if (!on.length) sel.add(new Option('No friends online', ''));
+  if (!on.length) sel.add(new Option(friends.some((f) => f.online) && ROLE === 'host' ? 'All online friends are in' : 'No friends online', ''));
   on.forEach((f) => sel.add(new Option(f.username, f.id)));
   if (on.some((f) => String(f.id) === keep)) sel.value = keep;
   $('#inviteBtn').disabled = !on.length;
@@ -454,14 +459,18 @@ function enterStudio(role, j) {
   loadYouTube();
   if (role === 'host') {
     initHostOnce();
+    const mine = people.get('me');
+    if (mine && me) { mine.name = me.username; mine.userId = me.id; mine.air = { screen: true, face: true, voice: true, game: true }; }
     renderFriendFeed();
+    renderMixer();
     $('#roleBadge').textContent = 'Host';
     renderPeers();
     renderInviteSelect();
     startTicker();
   } else {
     const host = j.host.username;
-    $('#roleBadge').textContent = IS_PHONE_CAM ? SLOT_LABEL[SLOT] : `Player 2 · ${host}'s studio`;
+    $('#roleBadge').textContent = IS_PHONE_CAM ? SLOT_LABEL[SLOT] : `Guest · ${host}'s studio`;
+    $('#guestAir').hidden = true;
     $('#guestTitle').textContent = IS_PHONE_CAM ? '📱 Phone camera' : `In ${host}'s studio`;
     $('#guestHint').textContent = IS_PHONE_CAM
       ? 'Prop the phone up facing you and keep the app open. Use ⟲ Flip to switch cameras.'
@@ -576,7 +585,7 @@ async function startScreen() {
     if ('contentHint' in v) v.contentHint = 'motion';
     v.addEventListener('ended', stopScreen);
     attach(localScreenEl, [v]);
-    if (ROLE === 'host') setChannel('myGame', st.getAudioTracks().length ? new MediaStream(st.getAudioTracks()) : null);
+    if (ROLE === 'host') setChannel('me:game', st.getAudioTracks().length ? new MediaStream(st.getAudioTracks()) : null);
     if (!st.getAudioTracks().length) {
       toast(NATIVE ? 'Shared without game sound.' : 'Shared without sound. For game audio choose “Entire screen” and tick “Share system audio”.', 8000);
     }
@@ -589,7 +598,7 @@ function stopScreen() {
   stopStream(local.screen);
   local.screen = null;
   attach(localScreenEl, []);
-  if (ROLE === 'host') setChannel('myGame', null);
+  if (ROLE === 'host') setChannel('me:game', null);
   sourcesChanged();
 }
 
@@ -630,7 +639,7 @@ async function startMic() {
   if (deviceId) audio.deviceId = { exact: deviceId };
   try {
     local.mic = await navigator.mediaDevices.getUserMedia({ audio, video: false });
-    if (ROLE === 'host') setChannel('myMic', local.mic);
+    if (ROLE === 'host') setChannel('me:mic', local.mic);
   } catch (e) {
     toast('Could not open the microphone: ' + (e.name === 'NotAllowedError' ? 'permission was denied.' : e.message));
   }
@@ -639,7 +648,7 @@ async function startMic() {
 function stopMic() {
   stopStream(local.mic);
   local.mic = null;
-  if (ROLE === 'host') setChannel('myMic', null);
+  if (ROLE === 'host') setChannel('me:mic', null);
   sourcesChanged();
 }
 
@@ -653,6 +662,7 @@ function sourcesChanged() {
   setState('#camState', !!local.cam, local.facing === 'environment' ? 'on · back' : 'on');
   setState('#micState', !!local.mic);
   if (ROLE === 'guest') { syncGuestTracks(); updateGuestStage(); }
+  if (ROLE === 'host') renderPeople();
   refreshDevices();
 }
 
@@ -686,26 +696,71 @@ function bindSourceUI() {
 }
 
 /* ================================================================== HOST */
-const peers = new Map(); // conn id -> peer
+/* Up to 10 people: me + 9 friends. Each person has a game screen, a face (camera – their own
+   or their phone), a voice (mic) and game sound. The host decides per person what goes live. */
+const peers = new Map();   // conn id -> WebRTC peer (friends, and phone cameras)
+const people = new Map();  // 'me' | 'u<userId>' -> person
+let screenOrder = ['me'];  // order of on-air screens (first = ★ main)
 
+function makePerson(key, userId, name) {
+  const air = { screen: true, face: true, voice: true, game: true };
+  const p = { key, userId, name, peer: null, phone: null, air, color: COLORS[people.size % COLORS.length], tile: null };
+  people.set(key, p);
+  if (key !== 'me') {
+    if (screensOnAir().length >= MAX_SCREENS) p.air.screen = false;
+    if (!screenOrder.includes(key)) screenOrder.push(key);
+  }
+  ensureChannel(key + ':mic');
+  ensureChannel(key + ':game');
+  return p;
+}
+function personOfPeer(peer) {
+  for (const p of people.values()) if (p.peer === peer || p.phone === peer) return p;
+  return null;
+}
+function screenOf(p) {
+  if (p.key === 'me') return local.screen && ready(localScreenEl) ? localScreenEl : null;
+  return p.peer && p.peer.status.screen && ready(p.peer.screenEl) ? p.peer.screenEl : null;
+}
+function camOf(p) {
+  const remote = (x) => (x && x.status.cam && ready(x.camEl) ? { el: x.camEl, mirror: s.mirror && x.status.facing !== 'environment', peer: x } : null);
+  if (p.key === 'me') {
+    if (local.cam && ready(localCamEl)) return { el: localCamEl, mirror: s.mirror && local.facing === 'user', peer: null };
+    return remote(p.phone);
+  }
+  return remote(p.phone) || remote(p.peer);
+}
+function hasScreen(p) { return p.key === 'me' ? !!local.screen : !!(p.peer && p.peer.status.screen); }
+function hasCam(p) { return p.key === 'me' ? !!(local.cam || (p.phone && p.phone.status.cam)) : !!((p.phone && p.phone.status.cam) || (p.peer && p.peer.status.cam)); }
+function screensOnAir() { return screenOrder.map((k) => people.get(k)).filter((p) => p && p.air.screen); }
+
+/* ---------------- audio: two channels per person (voice + game sound) */
 let ac = null, dest = null;
 const ch = {};
 function initAudio() {
   ac = new (window.AudioContext || window.webkitAudioContext)({ latencyHint: 'interactive' });
   dest = ac.createMediaStreamDestination();
-  for (const id of Object.keys(CHANNELS)) {
-    const gain = ac.createGain();
-    const an = ac.createAnalyser();
-    an.fftSize = 1024;
-    gain.connect(dest);
-    gain.connect(an);
-    ch[id] = { gain, an, src: null, buf: new Float32Array(an.fftSize), meterEl: null };
-    applyGain(id);
-  }
   document.addEventListener('pointerdown', () => { if (ac.state !== 'running') ac.resume(); });
 }
-function setChannel(id, stream) {
+function ensureChannel(id) {
+  if (ch[id] || !ac) return ch[id];
+  const gain = ac.createGain();
+  const an = ac.createAnalyser();
+  an.fftSize = 1024;
+  gain.connect(dest);
+  gain.connect(an);
+  ch[id] = { gain, an, src: null, buf: new Float32Array(an.fftSize), meterEl: null };
+  applyGain(id);
+  return ch[id];
+}
+function removeChannel(id) {
   const c = ch[id];
+  if (!c) return;
+  try { if (c.src) c.src.disconnect(); c.gain.disconnect(); } catch {}
+  delete ch[id];
+}
+function setChannel(id, stream) {
+  const c = ensureChannel(id);
   if (!c) return;
   if (c.src) { try { c.src.disconnect(); } catch {} c.src = null; }
   if (stream && stream.getAudioTracks().length) {
@@ -715,110 +770,274 @@ function setChannel(id, stream) {
 }
 function applyGain(id) {
   const c = ch[id];
-  c.gain.gain.setTargetAtTime(s.mute[id] ? 0 : s.vol[id], ac.currentTime, 0.02);
+  if (!c) return;
+  const [key, kind] = id.split(':');
+  const p = people.get(key);
+  const on = p ? (kind === 'mic' ? p.air.voice : p.air.game) : true;
+  const vol = s.vol[id] !== undefined ? s.vol[id] : 1;
+  c.gain.gain.setTargetAtTime(on ? vol : 0, ac.currentTime, 0.02);
 }
 
+/* ---------------- peers */
 function peerBySlot(slot) {
   for (const p of peers.values()) if (p.slot === slot) return p;
   return null;
 }
-function newHostPeer(id, slot, name) {
-  const p = {
-    id, slot, name, pc: null, conn: 'new', status: {}, pending: [],
+function newHostPeer(id, slot, name, userId) {
+  const peer = {
+    id, slot, name, userId, pc: null, conn: 'new', status: {}, pending: [], sentQuality: '',
     screenEl: mediaEl('video'), camEl: mediaEl('video'), screenAudioEl: mediaEl('audio'), micEl: mediaEl('audio'),
   };
-  peers.set(id, p);
-  return p;
+  peers.set(id, peer);
+  if (slot === 'friend') {
+    const p = people.get('u' + userId) || makePerson('u' + userId, userId, name);
+    p.peer = peer;
+    p.name = name;
+  } else if (slot === 'phone-friend') {
+    const p = people.get('u' + userId);
+    if (p) p.phone = peer;
+  } else if (slot === 'phone-me') {
+    people.get('me').phone = peer;
+  }
+  renderMixer();
+  renderInviteSelect();
+  return peer;
 }
 function dropPeer(id) {
-  const p = peers.get(id);
-  if (!p) return;
-  try { if (p.pc) p.pc.close(); } catch {}
-  for (const el of [p.screenEl, p.camEl, p.screenAudioEl, p.micEl]) { el.srcObject = null; el.remove(); }
-  if (p.slot === 'friend') { setChannel('friendGame', null); setChannel('friendMic', null); }
+  const peer = peers.get(id);
+  if (!peer) return;
+  try { if (peer.pc) peer.pc.close(); } catch {}
+  for (const el of [peer.screenEl, peer.camEl, peer.screenAudioEl, peer.micEl]) { el.srcObject = null; el.remove(); }
   peers.delete(id);
-  renderPeers();
+  const p = personOfPeer(peer);
+  if (p && p.phone === peer) p.phone = null;
+  if (p && p.peer === peer) {
+    // the friend left: their phone camera goes too
+    if (p.phone) { const ph = p.phone; p.phone = null; dropPeer(ph.id); }
+    removeChannel(p.key + ':mic');
+    removeChannel(p.key + ':game');
+    if (p.tile) p.tile.remove();
+    people.delete(p.key);
+    screenOrder = screenOrder.filter((k) => k !== p.key);
+    renderMixer();
+    renderInviteSelect();
+  }
+  tunePreviews();
+  renderPeople();
 }
 
 function hostSignal(from, data) {
-  const p = peers.get(from);
-  if (!p || !data) return;
+  const peer = peers.get(from);
+  if (!peer || !data) return;
   if (data.type === 'offer') {
-    hostAnswer(p, data.sdp).catch((e) => toast('Connection error: ' + e.message));
+    hostAnswer(peer, data.sdp).catch((e) => toast('Connection error: ' + e.message));
   } else if (data.type === 'candidate' && data.candidate) {
-    if (p.pc && p.pc.remoteDescription) p.pc.addIceCandidate(data.candidate).catch(() => {});
-    else p.pending.push(data.candidate);
+    if (peer.pc && peer.pc.remoteDescription) peer.pc.addIceCandidate(data.candidate).catch(() => {});
+    else peer.pending.push(data.candidate);
   } else if (data.type === 'status') {
-    p.status = data.status || {};
-    renderPeers();
+    peer.status = data.status || {};
+    renderPeople();
   }
 }
 
 /* Guests always offer 5 transceivers in this order:
  *   0 screen video, 1 screen audio, 2 camera video, 3 mic audio  (guest -> host)
- *   4 program video                                               (host -> player 2's preview) */
-async function hostAnswer(p, sdp) {
-  try { if (p.pc) p.pc.close(); } catch {}
-  const pc = (p.pc = new RTCPeerConnection({ iceServers: cfg.iceServers }));
-  pc.onicecandidate = (e) => { if (e.candidate) sendSignal(p.id, { type: 'candidate', candidate: e.candidate }); };
+ *   4 program video                                               (host -> friend's preview) */
+async function hostAnswer(peer, sdp) {
+  try { if (peer.pc) peer.pc.close(); } catch {}
+  const pc = (peer.pc = new RTCPeerConnection({ iceServers: cfg.iceServers }));
+  peer.sentQuality = '';
+  pc.onicecandidate = (e) => { if (e.candidate) sendSignal(peer.id, { type: 'candidate', candidate: e.candidate }); };
   pc.onconnectionstatechange = () => {
-    p.conn = pc.connectionState;
-    if (p.conn === 'failed') toast(`Could not connect to ${p.name}. A TURN relay is needed for your networks (see README).`, 9000);
-    renderPeers();
+    peer.conn = pc.connectionState;
+    if (peer.conn === 'failed') toast(`Could not connect to ${peer.name}. A TURN relay is needed for your networks (see README).`, 9000);
+    if (peer.conn === 'connected') sendQualities();
+    renderPeople();
   };
   pc.ontrack = (e) => {
     const i = pc.getTransceivers().indexOf(e.transceiver);
     const st = new MediaStream([e.track]);
-    if (i === 0) attach(p.screenEl, [e.track]);
-    else if (i === 2) attach(p.camEl, [e.track]);
+    const p = personOfPeer(peer);
+    const own = p && p.peer === peer; // a friend's own connection (not a phone camera)
+    if (i === 0) attach(peer.screenEl, [e.track]);
+    else if (i === 2) attach(peer.camEl, [e.track]);
     else if (i === 1) {
-      attach(p.screenAudioEl, [e.track]); // remote audio must be playing (muted) for Web Audio to receive it
-      if (p.slot === 'friend') setChannel('friendGame', st);
+      attach(peer.screenAudioEl, [e.track]); // remote audio must be playing (muted) for Web Audio to receive it
+      if (own) setChannel(p.key + ':game', st);
     } else if (i === 3) {
-      attach(p.micEl, [e.track]);
-      if (p.slot === 'friend') {
-        setChannel('friendMic', st);
-        p.micEl.muted = !s.monitorFriend;
-      }
+      attach(peer.micEl, [e.track]);
+      if (own) { setChannel(p.key + ':mic', st); peer.micEl.muted = !s.monitorFriend; }
     }
+    setTimeout(renderPeople, 600);
   };
   await pc.setRemoteDescription(sdp);
   const t = pc.getTransceivers();
-  t.forEach((x, i) => { x.direction = i === 4 ? (p.slot === 'friend' ? 'sendonly' : 'inactive') : 'recvonly'; });
-  if (t[4] && p.slot === 'friend') await t[4].sender.replaceTrack(programTrack());
+  const friend = peer.slot === 'friend';
+  t.forEach((x, i) => { x.direction = i === 4 ? (friend ? 'sendonly' : 'inactive') : 'recvonly'; });
+  if (t[4] && friend) await t[4].sender.replaceTrack(programTrack());
   await pc.setLocalDescription(await pc.createAnswer());
-  sendSignal(p.id, { type: 'answer', sdp: pc.localDescription });
-  for (const c of p.pending.splice(0)) pc.addIceCandidate(c).catch(() => {});
-  if (t[4] && p.slot === 'friend') {
-    try { // the preview sent back to player 2 doesn't need full quality
-      const prm = t[4].sender.getParameters();
+  sendSignal(peer.id, { type: 'answer', sdp: pc.localDescription });
+  for (const c of peer.pending.splice(0)) pc.addIceCandidate(c).catch(() => {});
+  tunePreviews();
+}
+
+// The live preview sent back to friends: full quality for 1–2 friends, lighter when many are connected.
+async function tunePreviews() {
+  const friends = [...peers.values()].filter((x) => x.slot === 'friend' && x.pc);
+  const many = friends.length > 2;
+  for (const x of friends) {
+    const t = x.pc.getTransceivers()[4];
+    if (!t) continue;
+    try {
+      const prm = t.sender.getParameters();
       if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
-      prm.encodings[0].maxBitrate = 2_000_000;
-      await t[4].sender.setParameters(prm);
+      prm.encodings[0].maxBitrate = many ? 700_000 : 2_000_000;
+      prm.encodings[0].scaleResolutionDownBy = many ? 2 : 1;
+      await t.sender.setParameters(prm);
     } catch {}
   }
 }
 
-function renderPeers() {
-  const ul = $('#peerList');
-  ul.innerHTML = '';
-  if (!party) {
-    ul.innerHTML = '<li class="muted">Connecting to the server…</li>';
-    return;
+// Tells each friend whether their screen / face is on air. Off-air video is sent as a small
+// preview (enough for the host's tiles), which keeps 10 people from flooding the host's internet.
+function sendQualities() {
+  for (const peer of peers.values()) {
+    if (!peer.pc || peer.conn !== 'connected') continue;
+    const p = personOfPeer(peer);
+    if (!p) continue;
+    const cam = camOf(p);
+    const q = peer === p.phone
+      ? { screen: 'preview', cam: p.air.face ? 'full' : 'preview', onAir: { face: p.air.face } }
+      : {
+        screen: p.air.screen ? 'full' : 'preview',
+        cam: p.air.face && (!cam || cam.peer === peer) ? 'full' : 'preview',
+        onAir: { screen: p.air.screen, face: p.air.face, voice: p.air.voice, game: p.air.game },
+      };
+    const key = JSON.stringify(q);
+    if (key === peer.sentQuality) continue;
+    peer.sentQuality = key;
+    sendSignal(peer.id, { type: 'quality', ...q });
   }
-  if (!peers.size) {
-    ul.innerHTML = '<li class="muted">Just you so far. Pick an online friend above and press Invite.</li>';
-    return;
+}
+
+/* ---------------- director panel */
+function setAir(p, what, on) {
+  if (what === 'screen' && on && !p.air.screen && screensOnAir().length >= MAX_SCREENS) {
+    return toast(`Up to ${MAX_SCREENS} game screens at once. Turn one off first.`);
   }
-  for (const p of peers.values()) {
-    const li = document.createElement('li');
-    li.innerHTML = '<span class="dot"></span><b></b><small></small><span class="ic"></span><button class="ghost sm">Remove</button>';
-    li.querySelector('.dot').classList.add(p.conn === 'connected' ? 'ok' : p.conn === 'failed' ? 'bad' : 'wait');
-    li.querySelector('b').textContent = p.name;
-    li.querySelector('small').textContent = SLOT_LABEL[p.slot];
-    li.querySelector('.ic').textContent = [p.status.screen && '🎮', p.status.cam && '📷', p.status.mic && '🎙️'].filter(Boolean).join(' ') || '—';
-    li.querySelector('button').onclick = () => nsend({ type: 'kick', party, conn: p.id });
-    ul.appendChild(li);
+  p.air[what] = on;
+  if (what === 'voice') applyGain(p.key + ':mic');
+  if (what === 'game') applyGain(p.key + ':game');
+  sendQualities();
+  renderPeople();
+  renderMixer();
+}
+function scene(kind) {
+  let screens = 0;
+  for (const k of screenOrder) {
+    const p = people.get(k);
+    if (!p) continue;
+    if (kind === 'all') { p.air.screen = screens < MAX_SCREENS; if (p.air.screen) screens++; p.air.face = p.air.voice = p.air.game = true; }
+    if (kind === 'me') p.air.screen = p.key === 'me';
+    if (kind === 'faces') { p.air.screen = false; p.air.face = true; }
+    if (kind === 'only') p.air.screen = false;
+  }
+  for (const p of people.values()) { applyGain(p.key + ':mic'); applyGain(p.key + ':game'); }
+  sendQualities();
+  renderPeople();
+  renderMixer();
+}
+function makeMain(p) {
+  screenOrder = [p.key, ...screenOrder.filter((k) => k !== p.key)];
+  if (!p.air.screen) setAir(p, 'screen', true);
+  renderPeople();
+}
+
+function renderPeople() {
+  const box = $('#people');
+  if (!box || ROLE !== 'host') return;
+  $('#peopleCount').textContent = `${people.size}/10`;
+  if (!party) { box.innerHTML = '<p class="muted">Connecting to the server…</p>'; return; }
+  const empty = box.querySelector('.muted');
+  if (empty) empty.remove();
+  const order = ['me', ...[...people.keys()].filter((k) => k !== 'me')];
+  for (const key of order) {
+    const p = people.get(key);
+    if (!p.tile) {
+      p.tile = document.createElement('div');
+      p.tile.className = 'person';
+      p.tile.innerHTML = '<div class="pv"><video muted playsinline autoplay></video><span>no video</span></div>' +
+        '<div class="pinfo"><span class="dot"></span><b></b><span class="sp"></span><small></small></div>' +
+        '<div class="ptog"><button data-t="screen">🖥 Screen</button><button data-t="face">🙂 Face</button><button data-t="voice">🎙 Voice</button><button data-t="game">🎮 Sound</button></div>' +
+        '<div class="pact"><button class="ghost sm star" data-a="main" title="Put this screen first (big in Spotlight)">★ Main</button>' +
+        '<button class="ghost sm" data-a="only" title="Show only this screen">Only this screen</button>' +
+        (key === 'me' ? '' : '<button class="ghost sm" data-a="kick">Remove</button>') + '</div>';
+      p.tile.querySelectorAll('[data-t]').forEach((b) => (b.onclick = () => setAir(p, b.dataset.t, !p.air[b.dataset.t])));
+      p.tile.querySelector('[data-a="main"]').onclick = () => makeMain(p);
+      p.tile.querySelector('[data-a="only"]').onclick = () => { scene('only'); setAir(p, 'screen', true); makeMain(p); };
+      const kick = p.tile.querySelector('[data-a="kick"]');
+      if (kick) kick.onclick = () => { if (p.peer && confirm(`Remove ${p.name} from the studio?`)) nsend({ type: 'kick', party, conn: p.peer.id }); };
+      box.appendChild(p.tile);
+    }
+    const t = p.tile;
+    const conn = p.key === 'me' ? 'connected' : p.peer ? p.peer.conn : 'new';
+    const dot = t.querySelector('.dot');
+    dot.className = 'dot ' + (conn === 'connected' ? 'ok' : conn === 'failed' ? 'bad' : 'wait');
+    t.querySelector('b').textContent = p.key === 'me' ? `${p.name} (me)` : p.name;
+    t.querySelector('b').style.color = p.color;
+    const mic = p.key === 'me' ? !!local.mic : !!(p.peer && p.peer.status.mic);
+    t.querySelector('small').textContent = [hasScreen(p) && '🎮', hasCam(p) && '📷', mic && '🎙️', p.phone && '📱'].filter(Boolean).join(' ') || 'nothing shared yet';
+    t.querySelectorAll('[data-t]').forEach((b) => {
+      const w = b.dataset.t;
+      b.classList.toggle('on', !!p.air[w]);
+      const available = w === 'screen' ? hasScreen(p) : w === 'face' ? hasCam(p) : w === 'voice' ? mic : hasScreen(p);
+      b.classList.toggle('na', !available);
+      b.title = available ? '' : `${p.key === 'me' ? 'You are' : p.name + ' is'} not sharing this yet`;
+    });
+    const main = screensOnAir()[0] === p;
+    t.querySelector('.star').classList.toggle('on', main);
+    t.classList.toggle('live-on', p.air.screen || p.air.face);
+    // preview: their screen, or their face
+    const v = t.querySelector('video');
+    const src = screenOf(p) || (camOf(p) || {}).el || null;
+    const track = src && src.srcObject ? src.srcObject.getVideoTracks()[0] : null;
+    const cur = v.srcObject && v.srcObject.getVideoTracks()[0];
+    if (cur !== track) { v.srcObject = track ? new MediaStream([track]) : null; if (track) v.play().catch(() => {}); }
+    t.querySelector('.pv span').hidden = !!track;
+  }
+  sendQualities();
+}
+
+// kept for older callers
+function renderPeers() { renderPeople(); }
+
+/* ---------------- mixer: voice + game sound per person */
+function renderMixer() {
+  const mixer = $('#mixer');
+  if (!mixer || !ac) return;
+  mixer.innerHTML = '';
+  const order = ['me', ...[...people.keys()].filter((k) => k !== 'me')];
+  for (const key of order) {
+    const p = people.get(key);
+    for (const kind of ['mic', 'game']) {
+      const id = `${key}:${kind}`;
+      const c = ensureChannel(id);
+      const row = document.createElement('div');
+      row.className = 'ch';
+      row.innerHTML = '<div class="ch-top"><span></span><button class="ghost sm"></button></div><div class="meter"><i></i></div><input type="range" min="0" max="2" step="0.01">';
+      row.querySelector('span').textContent = `${kind === 'mic' ? '🎙' : '🎮'} ${p.key === 'me' ? 'My' : p.name + "'s"} ${kind === 'mic' ? 'voice' : 'game sound'}`;
+      row.querySelector('span').style.color = p.color;
+      const btn = row.querySelector('button'), range = row.querySelector('input');
+      c.meterEl = row.querySelector('.meter i');
+      const airKey = kind === 'mic' ? 'voice' : 'game';
+      const vol = () => (s.vol[id] !== undefined ? s.vol[id] : 1);
+      btn.textContent = p.air[airKey] ? '🔊 ' + Math.round(vol() * 100) + '%' : '🔇 Off air';
+      row.classList.toggle('muted', !p.air[airKey]);
+      range.value = vol();
+      range.oninput = () => { s.vol[id] = parseFloat(range.value); applyGain(id); btn.textContent = p.air[airKey] ? '🔊 ' + Math.round(vol() * 100) + '%' : '🔇 Off air'; saveSettings(); };
+      btn.onclick = () => setAir(p, airKey, !p.air[airKey]);
+      mixer.appendChild(row);
+    }
   }
 }
 
@@ -854,44 +1073,47 @@ function drawMedia(el, x, y, w, h, fit, mirror) {
   cx.drawImage(el, sx, sy, sw, sh, dx, dy, dw, dh);
   cx.restore();
 }
-function nameTag(text, x, y, k, who, alignRight) {
+function nameTag(text, x, y, k, color, alignRight, scale = 1) {
   cx.save();
-  cx.font = `700 ${Math.round(18 * k)}px system-ui, "Segoe UI", sans-serif`;
-  const ph = 32 * k, pw = cx.measureText(text).width + 30 * k;
+  cx.font = `700 ${Math.round(18 * k * scale)}px system-ui, "Segoe UI", sans-serif`;
+  const ph = 32 * k * scale, pw = cx.measureText(text).width + 30 * k * scale;
   if (alignRight) x -= pw;
   pathRound(x, y, pw, ph, ph / 2);
-  cx.fillStyle = who === 'me' ? 'rgba(255,61,87,.92)' : 'rgba(64,140,255,.92)';
+  cx.globalAlpha = 0.92;
+  cx.fillStyle = color;
   cx.fill();
+  cx.globalAlpha = 1;
   cx.fillStyle = '#fff';
   cx.textBaseline = 'middle';
-  cx.fillText(text, x + 15 * k, y + ph / 2 + k);
+  cx.fillText(text, x + 15 * k * scale, y + ph / 2 + k);
   cx.restore();
 }
-function drawPov(p, k) {
-  const [x, y, w, h] = p.r;
+function drawPov(t, k) {
+  const [x, y, w, h] = t.r;
   cx.save();
-  if (p.inset) { cx.shadowColor = 'rgba(0,0,0,.55)'; cx.shadowBlur = 26 * k; }
-  pathRound(x, y, w, h, p.inset ? 14 * k : 0);
+  if (t.inset) { cx.shadowColor = 'rgba(0,0,0,.55)'; cx.shadowBlur = 26 * k; }
+  pathRound(x, y, w, h, t.inset ? 14 * k : 0);
   cx.fillStyle = '#141824';
   cx.fill();
   cx.shadowBlur = 0;
   cx.clip();
-  if (p.el) {
-    drawMedia(p.el, x, y, w, h, p.inset ? 'cover' : s.fit, false);
+  if (t.el) {
+    drawMedia(t.el, x, y, w, h, t.inset ? 'cover' : s.fit, false);
   } else {
-    const msg = p.who === 'me' ? 'Click “Share game screen”' : p.waiting ? 'Invite a friend to play' : `Waiting for ${p.name}'s game…`;
+    const msg = t.p.key === 'me' ? 'Share your game screen' : `Waiting for ${t.p.name}'s screen…`;
     cx.fillStyle = 'rgba(255,255,255,.5)';
     cx.textAlign = 'center';
     cx.textBaseline = 'middle';
-    if (!p.inset) {
+    const big = !t.inset && h > 300 * k;
+    if (big) {
       cx.font = `${Math.round(54 * k)}px system-ui, sans-serif`;
       cx.fillText('🎮', x + w / 2, y + h / 2 - 44 * k);
     }
-    cx.font = `600 ${Math.round((p.inset ? 15 : 24) * k)}px system-ui, "Segoe UI", sans-serif`;
-    cx.fillText(msg, x + w / 2, y + h / 2 + (p.inset ? 0 : 14 * k));
+    cx.font = `600 ${Math.round((big ? 24 : 15) * k)}px system-ui, "Segoe UI", sans-serif`;
+    cx.fillText(msg, x + w / 2, y + h / 2 + (big ? 14 * k : 0));
   }
   cx.restore();
-  if (p.inset) {
+  if (t.inset) {
     cx.save();
     pathRound(x, y, w, h, 14 * k);
     cx.lineWidth = 3 * k;
@@ -900,31 +1122,25 @@ function drawPov(p, k) {
     cx.restore();
   }
   if (s.names) {
-    // in side-by-side the right player's tag goes top-right so it never sits under the centred title
-    const right = s.layout === 'side' && p.who === 'fr';
-    nameTag(p.name, right ? x + w - 14 * k : x + 14 * k, y + 14 * k, k, p.who, right);
+    const W = comp.width;
+    const right = !t.inset && x > 1 && x + w >= W - 1; // right-hand tiles: tag on the right, clear of the title
+    nameTag(t.p.name, right ? x + w - 14 * k : x + 14 * k, y + 14 * k, k, t.p.color, right, t.inset ? 0.75 : 1);
   }
 }
-function drawCam(cam, rect, corner, k) {
-  const [ax, ay, aw, ah] = rect;
-  const h = Math.min(comp.height * s.camSize, ah * 0.8);
-  const w = s.camShape === 'circle' ? h : (h * 4) / 3;
-  const m = 18 * k;
-  const x = corner[1] === 'r' ? ax + aw - w - m : ax + m;
-  const y = corner[0] === 'b' ? ay + ah - h - m : ay + m;
-  const shape = () => {
-    if (s.camShape === 'circle') { cx.beginPath(); cx.arc(x + w / 2, y + h / 2, w / 2, 0, Math.PI * 2); } else pathRound(x, y, w, h, 18 * k);
-  };
+function faceShape(x, y, w, h, k) {
+  if (s.camShape === 'circle') { cx.beginPath(); cx.arc(x + w / 2, y + h / 2, Math.min(w, h) / 2, 0, Math.PI * 2); } else pathRound(x, y, w, h, 18 * k);
+}
+function drawFace(cam, x, y, w, h, k, color) {
   cx.save();
   cx.shadowColor = 'rgba(0,0,0,.5)';
   cx.shadowBlur = 22 * k;
-  shape();
+  faceShape(x, y, w, h, k);
   cx.fillStyle = '#000';
   cx.fill();
   cx.restore();
 
   cx.save();
-  shape();
+  faceShape(x, y, w, h, k);
   cx.clip();
   drawMedia(cam.el, x, y, w, h, 'cover', cam.mirror);
   if (s.smooth > 0.01) { // soft-focus "beauty" pass
@@ -935,11 +1151,15 @@ function drawCam(cam, rect, corner, k) {
   cx.restore();
 
   cx.save();
-  shape();
+  faceShape(x, y, w, h, k);
   cx.lineWidth = 4 * k;
-  cx.strokeStyle = 'rgba(255,255,255,.92)';
+  cx.strokeStyle = color || 'rgba(255,255,255,.92)';
   cx.stroke();
   cx.restore();
+}
+function faceSize(k) {
+  const h = comp.height * s.camSize;
+  return [s.camShape === 'circle' ? h : (h * 4) / 3, h];
 }
 function drawTitle(text, k) {
   cx.save();
@@ -956,43 +1176,120 @@ function drawTitle(text, k) {
   cx.restore();
 }
 
+// Where the on-air screens go, for 1–4 screens.
+function screenRects(n, W, H, k) {
+  const full = [0, 0, W, H];
+  if (n <= 1) return [{ r: full }];
+  if (s.layout === 'spotlight') {
+    const iw = W * 0.24, ih = (iw * 9) / 16, m = 20 * k;
+    const out = [{ r: full }];
+    for (let i = 1; i < n; i++) out.push({ r: [W - iw - m, m + (i - 1) * (ih + m * 0.6), iw, ih], inset: true });
+    return out;
+  }
+  if (n === 2) {
+    return s.layout === 'stack'
+      ? [{ r: [0, 0, W, H / 2] }, { r: [0, H / 2, W, H / 2] }]
+      : [{ r: [0, 0, W / 2, H] }, { r: [W / 2, 0, W / 2, H] }];
+  }
+  const g = [{ r: [0, 0, W / 2, H / 2] }, { r: [W / 2, 0, W / 2, H / 2] }];
+  if (n === 3) g.push({ r: [W / 4, H / 2, W / 2, H / 2] });
+  else g.push({ r: [0, H / 2, W / 2, H / 2] }, { r: [W / 2, H / 2, W / 2, H / 2] });
+  return g;
+}
+
 function frame() {
   const W = comp.width, H = comp.height, k = H / 720;
   cx.fillStyle = '#0b0d12';
   cx.fillRect(0, 0, W, H);
 
-  const friend = peerBySlot('friend'), phMe = peerBySlot('phone-me'), phFr = peerBySlot('phone-friend');
-  const remoteCam = (p) => (p && p.status.cam && ready(p.camEl) ? { el: p.camEl, mirror: s.mirror && p.status.facing !== 'environment' } : null);
-  const meScreen = local.screen && ready(localScreenEl) ? localScreenEl : null;
-  const frScreen = friend && friend.status.screen && ready(friend.screenEl) ? friend.screenEl : null;
-  const meCam = local.cam && ready(localCamEl) ? { el: localCamEl, mirror: s.mirror && local.facing === 'user' } : remoteCam(phMe);
-  const frCam = remoteCam(phFr) || remoteCam(friend);
+  const screens = screensOnAir().slice(0, MAX_SCREENS);
+  const faces = [...people.values()].filter((p) => p.air.face).map((p) => ({ p, cam: camOf(p) })).filter((f) => f.cam);
 
-  const full = [0, 0, W, H];
-  const inset = [W - W * 0.3 - 20 * k, 20 * k, W * 0.3, H * 0.3];
-  const A = {};
-  switch (s.layout) {
-    case 'stack': A.me = [0, 0, W, H / 2]; A.fr = [0, H / 2, W, H / 2]; A.meCam = [A.me, 'br']; A.frCam = [A.fr, 'br']; break;
-    case 'meBig': A.me = full; A.fr = inset; A.meCam = [full, 'bl']; A.frCam = [full, 'br']; break;
-    case 'frBig': A.fr = full; A.me = inset; A.frCam = [full, 'bl']; A.meCam = [full, 'br']; break;
-    case 'me': A.me = full; A.meCam = [full, 'bl']; A.frCam = [full, 'br']; break;
-    case 'fr': A.fr = full; A.frCam = [full, 'bl']; A.meCam = [full, 'br']; break;
-    default: A.me = [0, 0, W / 2, H]; A.fr = [W / 2, 0, W / 2, H]; A.meCam = [A.me, 'bl']; A.frCam = [A.fr, 'br'];
+  if (!screens.length) {
+    // no game screens: everyone's faces as a video-call grid
+    if (faces.length) {
+      const n = faces.length, cols = [1, 2, 3, 2, 3, 3, 4, 4, 3, 5][n - 1] || 5, rows = Math.ceil(n / cols);
+      const gap = 12 * k, cw = (W - gap * (cols + 1)) / cols, rh = (H - gap * (rows + 1)) / rows;
+      faces.forEach((f, i) => {
+        const r = Math.floor(i / cols), c = i % cols;
+        const inRow = Math.min(cols, n - r * cols);
+        const x = gap + c * (cw + gap) + ((cols - inRow) * (cw + gap)) / 2, y = gap + r * (rh + gap);
+        cx.save();
+        pathRound(x, y, cw, rh, 16 * k);
+        cx.clip();
+        drawMedia(f.cam.el, x, y, cw, rh, 'cover', f.cam.mirror);
+        cx.restore();
+        cx.save();
+        pathRound(x, y, cw, rh, 16 * k);
+        cx.lineWidth = 3 * k;
+        cx.strokeStyle = f.p.color;
+        cx.stroke();
+        cx.restore();
+        if (s.names) nameTag(f.p.name, x + 12 * k, y + rh - 44 * k, k, f.p.color, false, 0.85);
+      });
+    } else {
+      cx.fillStyle = 'rgba(255,255,255,.5)';
+      cx.textAlign = 'center';
+      cx.textBaseline = 'middle';
+      cx.font = `600 ${Math.round(26 * k)}px system-ui, "Segoe UI", sans-serif`;
+      cx.fillText('Nothing on air – turn on a 🖥 screen or 🙂 face', W / 2, H / 2);
+    }
+    if (s.title) drawTitle(s.title, k);
+    return;
   }
 
-  const povs = [];
-  if (A.me) povs.push({ el: meScreen, r: A.me, name: me ? me.username : 'Me', inset: A.me === inset, who: 'me' });
-  if (A.fr) povs.push({ el: frScreen, r: A.fr, name: friend ? friend.name : 'Player 2', inset: A.fr === inset, who: 'fr', waiting: !friend });
-  povs.sort((a, b) => a.inset - b.inset).forEach((p) => drawPov(p, k));
-
-  if (s.layout === 'side' || s.layout === 'stack') {
+  const rects = screenRects(screens.length, W, H, k);
+  const tiles = screens.map((p, i) => ({ p, el: screenOf(p), r: rects[i].r, inset: !!rects[i].inset }));
+  tiles.filter((t) => !t.inset).forEach((t) => drawPov(t, k));
+  // white dividers between equal tiles
+  if (s.layout !== 'spotlight' && tiles.length > 1) {
     cx.fillStyle = 'rgba(255,255,255,.9)';
-    if (s.layout === 'side') cx.fillRect(W / 2 - 2 * k, 0, 4 * k, H);
-    else cx.fillRect(0, H / 2 - 2 * k, W, 4 * k);
+    for (const t of tiles) {
+      const [x, y, w, h] = t.r;
+      if (x > 0) cx.fillRect(x - 2 * k, y, 4 * k, h);
+      if (y > 0) cx.fillRect(x, y - 2 * k, w, 4 * k);
+    }
   }
-  if (s.camShape !== 'off') {
-    if (meCam) drawCam(meCam, A.meCam[0], A.meCam[1], k);
-    if (frCam) drawCam(frCam, A.frCam[0], A.frCam[1], k);
+  tiles.filter((t) => t.inset).forEach((t) => drawPov(t, k));
+
+  if (s.camShape === 'off') { if (s.title) drawTitle(s.title, k); return; }
+  // faces: in the corner of their own big tile, everyone else in a row along the bottom
+  const [fw0, fh0] = faceSize(k);
+  const m = 18 * k;
+  const loose = [];
+  for (const f of faces) {
+    const t = tiles.find((x) => x.p === f.p && !x.inset);
+    if (!t) { loose.push(f); continue; }
+    const [x, y, w, h] = t.r;
+    const fh = Math.min(fh0, h * 0.42), fw = s.camShape === 'circle' ? fh : (fh * 4) / 3;
+    const right = x > 1 && x + w >= W - 1;
+    drawFace(f.cam, right ? x + w - fw - m : x + m, y + h - fh - m, fw, fh, k, f.p.color);
+  }
+  if (loose.length) {
+    let fh = fh0 * (loose.length > 3 ? 0.75 : 1);
+    let fw = s.camShape === 'circle' ? fh : (fh * 4) / 3;
+    const maxW = W * 0.62;
+    const need = loose.length * (fw + m * 0.6);
+    if (need > maxW) { const r = maxW / need; fw *= r; fh *= r; }
+    const total = loose.length * fw + (loose.length - 1) * m * 0.6;
+    let x = (W - total) / 2;
+    const y = H - fh - m - (s.names ? 16 * k : 0);
+    for (const f of loose) {
+      drawFace(f.cam, x, y, fw, fh, k, f.p.color);
+      if (s.names) {
+        cx.save();
+        cx.font = `700 ${Math.round(14 * k)}px system-ui, "Segoe UI", sans-serif`;
+        cx.textAlign = 'center';
+        cx.textBaseline = 'top';
+        cx.lineWidth = 4 * k;
+        cx.strokeStyle = 'rgba(0,0,0,.75)';
+        cx.strokeText(f.p.name, x + fw / 2, y + fh + 4 * k);
+        cx.fillStyle = '#fff';
+        cx.fillText(f.p.name, x + fw / 2, y + fh + 4 * k);
+        cx.restore();
+      }
+      x += fw + m * 0.6;
+    }
   }
   if (s.title) drawTitle(s.title, k);
 }
@@ -1374,6 +1671,7 @@ const GC = (() => {
 let gcState = 'off'; // off | starting | connecting | standby | live
 let gcRole = null;
 let friendFeedReady = false;
+let friendFeedName = '';
 const coStreamers = new Map(); // userId -> username (host view)
 
 function setGcUI(state, text) {
@@ -1390,8 +1688,9 @@ function setGcUI(state, text) {
 
 function renderFriendFeed() {
   const el = $('#friendFeed');
-  const name = (peerBySlot('friend') || {}).name || 'Player 2';
-  el.textContent = friendFeedReady ? `✓ ${name}'s phone game is connected – it goes into the split screen` : `${name}'s game: not connected (they press “Send my phone game”)`;
+  el.textContent = friendFeedReady
+    ? `✓ ${friendFeedName}'s phone game is connected – it goes into the split screen`
+    : 'Friend\'s phone game: not connected (a friend presses “Send my phone game”)';
   el.classList.toggle('on', friendFeedReady);
 }
 
@@ -1564,26 +1863,15 @@ function bindHostUI() {
   $('#monitorFriend').onchange = (e) => {
     s.monitorFriend = e.target.checked;
     saveSettings();
-    const f = peerBySlot('friend');
-    if (f) { f.micEl.muted = !s.monitorFriend; f.micEl.play().catch(() => {}); }
+    for (const f of peers.values()) {
+      if (f.slot !== 'friend') continue;
+      f.micEl.muted = !s.monitorFriend;
+      f.micEl.play().catch(() => {});
+    }
   };
-
-  // mixer
-  const mixer = $('#mixer');
-  for (const [id, label] of Object.entries(CHANNELS)) {
-    const row = document.createElement('div');
-    row.className = 'ch';
-    row.innerHTML = '<div class="ch-top"><span></span><button class="ghost sm"></button></div><div class="meter"><i></i></div><input type="range" min="0" max="2" step="0.01">';
-    row.querySelector('span').textContent = label;
-    const btn = row.querySelector('button'), range = row.querySelector('input');
-    ch[id].meterEl = row.querySelector('.meter i');
-    const paint = () => { btn.textContent = s.mute[id] ? '🔇 Muted' : '🔊 ' + Math.round(s.vol[id] * 100) + '%'; row.classList.toggle('muted', !!s.mute[id]); };
-    range.value = s.vol[id];
-    range.oninput = () => { s.vol[id] = parseFloat(range.value); applyGain(id); paint(); saveSettings(); };
-    btn.onclick = () => { s.mute[id] = !s.mute[id]; applyGain(id); paint(); saveSettings(); };
-    paint();
-    mixer.appendChild(row);
-  }
+  $('#sceneAll').onclick = () => scene('all');
+  $('#sceneMe').onclick = () => scene('me');
+  $('#sceneFaces').onclick = () => scene('faces');
 
   // go live
   const savedKey = localStorage.getItem('asura.key');
@@ -1615,10 +1903,12 @@ function initHostOnce() {
   if (hostReady) return;
   hostReady = true;
   initAudio();
+  makePerson('me', me ? me.id : 0, me ? me.username : 'Me');
   setupGL();
   sizeCanvases();
   programStream = out.captureStream(QUALITY[s.quality].fps);
   bindHostUI();
+  renderMixer();
   bindYouTubeUI();
   syncHostUI();
   loadYouTube();
@@ -1641,7 +1931,20 @@ function guestSignal(data) {
   } else if (data.type === 'candidate' && data.candidate) {
     if (gpc.remoteDescription) gpc.addIceCandidate(data.candidate).catch(() => {});
     else gPending.push(data.candidate);
+  } else if (data.type === 'quality') {
+    gQuality = { screen: data.screen === 'preview' ? 'preview' : 'full', cam: data.cam === 'preview' ? 'preview' : 'full' };
+    tuneSenders();
+    showAirState(data.onAir || {});
   }
+}
+let gQuality = { screen: 'full', cam: 'full' };
+function showAirState(a) {
+  const el = $('#guestAir');
+  if (!el) return;
+  const on = [a.screen && '🖥 your screen', a.face && '🙂 your face', a.voice && '🎙 your voice', a.game && '🎮 your game sound'].filter(Boolean);
+  el.hidden = false;
+  el.classList.toggle('on', on.length > 0);
+  el.textContent = on.length ? `🔴 On the stream: ${on.join(', ')}` : 'You are off the stream right now – the host can put you on any time.';
 }
 function closeGuest() {
   try { if (gpc) gpc.close(); } catch {}
@@ -1688,16 +1991,22 @@ async function syncGuestTracks() {
   sendSignal(hostConn, { type: 'status', status: { screen: !!tr[0], cam: !!tr[2], mic: !!tr[3], facing: local.facing } });
 }
 async function tuneSenders() {
-  const set = async (sender, bitrate) => {
+  if (!gpc || !gtx.length) return;
+  // off air = small preview for the host's tile; on air = full quality
+  const set = async (sender, bitrate, scale, fps) => {
     try {
       const prm = sender.getParameters();
       if (!prm.encodings || !prm.encodings.length) prm.encodings = [{}];
       prm.encodings[0].maxBitrate = bitrate;
+      prm.encodings[0].scaleResolutionDownBy = scale;
+      if (fps) prm.encodings[0].maxFramerate = fps; else delete prm.encodings[0].maxFramerate;
       await sender.setParameters(prm);
     } catch {}
   };
-  await set(gtx[0].sender, 6_000_000); // game screen
-  await set(gtx[2].sender, 1_500_000); // camera
+  const pv = gQuality.screen === 'preview';
+  await set(gtx[0].sender, pv ? 250_000 : 6_000_000, pv ? 4 : 1, pv ? 10 : 0); // game screen
+  const cv = gQuality.cam === 'preview';
+  await set(gtx[2].sender, cv ? 150_000 : 1_500_000, cv ? 3 : 1, cv ? 12 : 0); // camera
 }
 function setVid(el, track) {
   const cur = el.srcObject && el.srcObject.getVideoTracks()[0];

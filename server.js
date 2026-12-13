@@ -417,9 +417,19 @@ function notifyUser(userId, msg) {
 function notifyPresence(userId, isOnline) {
   for (const f of friendIds(userId)) notifyUser(f, { type: 'presence', id: userId, online: isOnline });
 }
-function slotTaken(p, slot) {
-  for (const m of p.members.values()) if (m.slot === slot) return true;
-  return false;
+const MAX_FRIENDS = 9; // host + 9 friends = 10 people in one studio
+function friendCount(p) {
+  let n = 0;
+  for (const m of p.members.values()) if (m.slot === 'friend') n++;
+  return n;
+}
+// friend: one per user, up to MAX_FRIENDS · phone-friend: one per friend · phone-me: one (the host's phone)
+function slotTaken(p, slot, userId) {
+  for (const m of p.members.values()) {
+    if (m.slot !== slot) continue;
+    if (slot === 'phone-me' || m.conn.user.id === userId) return true;
+  }
+  return slot === 'friend' && friendCount(p) >= MAX_FRIENDS;
 }
 function inParty(p, conn) {
   return p.host === conn || p.members.has(conn.id);
@@ -468,7 +478,8 @@ const handlers = {
     const to = Number(m.to);
     if (!areFriends(conn.user.id, to)) return send(conn.ws, { type: 'notice', message: 'You can only invite friends.' });
     if (!online.has(to)) return send(conn.ws, { type: 'notice', message: 'Your friend is offline. Ask them to open the app.' });
-    if (slotTaken(p, 'friend')) return send(conn.ws, { type: 'notice', message: 'Your studio already has a player 2.' });
+    if ([...p.members.values()].some((x) => x.slot === 'friend' && x.conn.user.id === to)) return send(conn.ws, { type: 'notice', message: 'That friend is already in your studio.' });
+    if (friendCount(p) >= MAX_FRIENDS) return send(conn.ws, { type: 'notice', message: `Your studio is full (${MAX_FRIENDS} friends + you).` });
     p.invites.set(`${to}:friend`, true);
     notifyUser(to, { type: 'invited', party: p.id, slot: 'friend', from: { id: conn.user.id, username: conn.user.username } });
     send(conn.ws, { type: 'notice', message: 'Invite sent – waiting for them to accept.' });
@@ -479,7 +490,7 @@ const handlers = {
     const member = p.members.get(conn.id);
     const slot = p.host === conn ? 'phone-me' : member && member.slot === 'friend' ? 'phone-friend' : null;
     if (!slot) return;
-    if (slotTaken(p, slot)) return send(conn.ws, { type: 'notice', message: 'A phone camera is already connected.' });
+    if (slotTaken(p, slot, conn.user.id)) return send(conn.ws, { type: 'notice', message: 'A phone camera is already connected.' });
     const others = [...(online.get(conn.user.id) || [])].filter((c) => c !== conn);
     if (!others.length) {
       return send(conn.ws, { type: 'notice', message: 'Open Asura Streaming on your phone and log in with the same account, then press this again.' });
@@ -492,7 +503,8 @@ const handlers = {
   accept(conn, m, p) {
     const key = `${conn.user.id}:${m.slot}`;
     if (!p || !p.invites.has(key)) return send(conn.ws, { type: 'notice', message: 'This invite has expired.' });
-    if (slotTaken(p, m.slot)) return send(conn.ws, { type: 'notice', message: 'Someone already joined in this spot.' });
+    if (!['friend', 'phone-me', 'phone-friend'].includes(m.slot)) return;
+    if (slotTaken(p, m.slot, conn.user.id)) return send(conn.ws, { type: 'notice', message: m.slot === 'friend' ? 'The studio is full or you are already in it.' : 'A phone camera is already connected.' });
     p.invites.delete(key);
     p.members.set(conn.id, { conn, slot: m.slot });
     conn.parties.add(p.id);
@@ -605,6 +617,10 @@ ingestWss.on('connection', createIngest({
     if (!p) return 'The studio you joined was closed.';
     const isPlayer2 = [...p.members.values()].some((x) => x.slot === 'friend' && x.conn.user.id === user.id);
     if (!isPlayer2) return 'Join your friend\'s studio first.';
+    const existing = feeds.feeds.get(p.id);
+    if (existing && existing.user.id !== user.id && existing.ws.readyState === 1) {
+      return `${existing.user.username} is already sending their phone game. A phone stream can show two phone games.`;
+    }
     return feeds.register(p.id, user, ws);
   },
 }));

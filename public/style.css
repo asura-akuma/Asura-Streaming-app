@@ -166,6 +166,27 @@ body:not(.view-studio) .view-studio-only, body:not(.view-home) .view-home-only {
 .picker button { display: flex; flex-direction: column; gap: 6px; padding: 8px; text-align: left; white-space: normal; }
 .picker img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 6px; }
 body:not(.has-gc) .game-only { display: none !important; }
+.card h2 small { font-weight: 500; font-size: 12px; }
+.scene-seg { margin: 8px 0 4px; }
+.people { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.person { display: grid; grid-template-columns: 96px 1fr; gap: 6px 10px; background: #0e121a; border: 1px solid var(--line); border-radius: 12px; padding: 8px; }
+.person.live-on { border-color: #ff3d57; box-shadow: 0 0 0 1px #ff3d5755 inset; }
+.pv { grid-row: span 2; position: relative; width: 96px; height: 54px; border-radius: 8px; overflow: hidden; background: #000; }
+.pv video { width: 100%; height: 100%; object-fit: cover; }
+.pv span { position: absolute; inset: 0; display: grid; place-items: center; font-size: 11px; color: var(--muted); }
+.pinfo { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.pinfo b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pinfo small { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+.pinfo .sp { flex: 1; }
+.ptog { display: flex; flex-wrap: wrap; gap: 4px; }
+.ptog button { padding: 3px 7px; font-size: 12px; border-radius: 999px; background: #1a2030; border: 1px solid var(--line); color: var(--muted); }
+.ptog button.on { background: #ff3d57; border-color: #ff3d57; color: #fff; }
+.ptog button.na { opacity: .45; }
+.pact { grid-column: 1 / -1; display: flex; gap: 6px; }
+.pact button { padding: 3px 8px; font-size: 12px; }
+.pact button.star.on { color: #ffd34d; border-color: #806a26; }
+.air-state { background: #0e121a; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; font-size: 13px; }
+.air-state.on { color: #ff8597; border-color: #6b2a35; }
 .card .sub { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
 .card h3 { font-size: 14px; margin: 0 0 6px; }
 .feed-state { background: #0e121a; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; font-size: 13px; color: var(--muted); }

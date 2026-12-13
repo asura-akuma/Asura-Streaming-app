@@ -84,13 +84,19 @@
   <aside class="panel">
     <!-- party (host) -->
     <section class="card host-only">
-      <h2>1 · Who's in</h2>
+      <h2>1 · Who's in · what goes live <small id="peopleCount" class="muted"></small></h2>
       <div class="row">
         <select id="inviteSelect"><option value="">No friends online</option></select>
         <button id="inviteBtn" class="primary">Invite</button>
       </div>
       <div class="row"><button id="phoneCamBtn" class="ghost wide">📱 Add my phone camera</button></div>
-      <ul id="peerList" class="peers"></ul>
+      <div class="seg scene-seg">
+        <button id="sceneAll" title="Everyone's screen (up to 4), face, voice and game sound">👥 Everyone</button>
+        <button id="sceneMe" title="Only my screen; everyone's faces and voices stay">🙋 Only my screen</button>
+        <button id="sceneFaces" title="No game screens, just everyone's cameras – like a video call">🙂 Faces only</button>
+      </div>
+      <p class="hint">Tap the buttons on each person to choose what your viewers see and hear: 🖥 screen · 🙂 face · 🎙 voice · 🎮 game sound. ★ puts their screen first (big in Spotlight).</p>
+      <div id="people" class="people"></div>
     </section>
 
     <!-- phone game streaming (Android app, host) -->
@@ -119,6 +125,7 @@
     <section class="card guest-only">
       <h2 id="guestTitle">In the studio</h2>
       <p class="hint" id="guestHint"></p>
+      <p class="air-state" id="guestAir" hidden></p>
       <div class="row not-phonecam"><button id="guestPhoneCamBtn" class="ghost wide">📱 Add my phone camera</button></div>
       <div class="game-only not-phonecam sub">
         <h3>🎮 My phone game</h3>
@@ -169,12 +176,9 @@
     <section class="card host-only">
       <h2>3 · Layout</h2>
       <div class="seg" id="layoutSeg">
-        <button data-layout="side">Side by side</button>
-        <button data-layout="stack">Top / bottom</button>
-        <button data-layout="meBig">Me big</button>
-        <button data-layout="frBig">Friend big</button>
-        <button data-layout="me">Only me</button>
-        <button data-layout="fr">Only friend</button>
+        <button data-layout="auto" title="1 screen full, 2 side by side, 3–4 in a grid">Side by side / grid</button>
+        <button data-layout="stack" title="2 screens on top of each other (3–4 in a grid)">Top / bottom</button>
+        <button data-layout="spotlight" title="★ screen big, the others small on the right">Spotlight</button>
       </div>
       <div class="grid2">
         <label>Game fit
@@ -217,8 +221,8 @@
     <section class="card host-only">
       <h2>5 · Audio mixer</h2>
       <div id="mixer"></div>
-      <label class="check"><input type="checkbox" id="monitorFriend"> Hear my friend's voice here (wear headphones)</label>
-      <p class="hint">Already talking on Discord? Your friend's voice is then inside “My game sound”, so mute “Friend's mic” to avoid it playing twice.</p>
+      <label class="check"><input type="checkbox" id="monitorFriend"> Hear my friends' voices here (wear headphones)</label>
+      <p class="hint">Already talking on Discord? Your friends' voices are then inside “my game sound”, so turn off their 🎙 voice here to avoid hearing them twice.</p>
     </section>
 
     <!-- go live (host) -->

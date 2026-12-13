@@ -36,6 +36,19 @@ Get the latest **Windows installer** and **Android APK** from the [Releases page
 5. Optional: press **📱 Add my phone camera**, and the phone (logged in to the same account) asks **Use as camera?**
 6. Choose a layout and enhancer, press **▶ Sign in with YouTube** (once), and press **Go live**. The app creates the live stream on *your own* channel automatically. You can still tick **Use a stream key instead** and paste a key from YouTube Studio.
 
+### Up to 10 people – you choose what goes live
+One studio holds **you + 9 friends** (each can also add their own phone as a camera). In **1 · Who's in** every person has four switches:
+
+| Switch | What it does |
+|---|---|
+| 🖥 Screen | their game screen is in the picture (up to 4 at once: 1 full, 2 side by side or top/bottom, 3–4 in a grid; **Spotlight** shows ★ big and the rest small) |
+| 🙂 Face | their camera shows – on their own screen, or in a row along the bottom |
+| 🎙 Voice | their mic is heard on the stream |
+| 🎮 Sound | their game sound is heard on the stream |
+
+Quick scenes: **👥 Everyone**, **🙋 Only my screen**, **🙂 Faces only** (a video-call grid). **Only this screen** on a person shows just their game. Example: *his screen + my face + his face + everyone's voices* = press **Only this screen** on him and turn off the other friends' 🙂 Face.
+Friends see on their own screen what of theirs is live. Off-air friends automatically send a small preview instead of full quality, so many people don't overload your internet. The host still receives everyone, so with many friends on screen you need good **download** speed (about 3–6 Mbps per on-air screen).
+
 ### How each person streams to their own channel
 Everyone logs in with their own Asura account and connects their own YouTube channel with **Sign in with YouTube** (Google's official login: the app never sees your Google password). When you press Go live, the server asks YouTube to create a broadcast on your channel and the app sends the video there. YouTube needs live streaming enabled on the channel once at [youtube.com/features](https://www.youtube.com/features); the first time takes up to 24 hours.
 
