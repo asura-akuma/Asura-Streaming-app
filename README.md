@@ -6,7 +6,7 @@ Stream with a friend to **YouTube Live**: both games side by side, both cameras 
 |---|---|---|
 | **Website** | Open the server address in Chrome or Edge | `public/` (served by `server.js`) |
 | **Windows app** | Installable `.exe` with its own screen picker, game-sound capture, and streaming from your own PC | `desktop/` |
-| **Android app** | Installable `.apk` | `mobile/android/` |
+| **Android app** | Installable `.apk`, can stream your **mobile game** (screen + game sound + mic + selfie bubble) | `mobile/android/` |
 | **iPhone app** | Xcode project (needs a Mac to build) | `mobile/ios/` |
 
 All of them use the **same accounts, friends and invites**, so a Windows user can invite an Android user and so on.
@@ -90,6 +90,16 @@ npm run android:apk  # → mobile\android\app\build\outputs\apk\debug\app-debug.
 ```
 Send the APK to your phone or your friend's phone and install it (allow "install unknown apps"). For the Play Store, open it in Android Studio (`npm run android:open`) and build a signed release bundle.
 
+### Streaming a mobile game from Android
+In the Android app, open the studio and use **🎮 Stream my phone game**:
+1. Press **● Go live from my phone**, allow the mic/camera, then allow **screen recording** ("Start now").
+2. Open your game. The phone's screen, the game's sound (Android 10+), your mic and a round **selfie-camera bubble** go live. Drag the bubble anywhere; it needs **Display over other apps** (the app offers to open that setting).
+3. Stop from the notification, or back in the app.
+
+**Two phones in one stream:** the host invites player 2. Player 2 opens the studio and presses **🎮 Send my phone game**: their phone waits on the server. When the host presses **Go live from my phone**, the server puts both games into one picture (top/bottom or side by side), mixes both sounds and sends it to YouTube. Player 2 needs **no YouTube channel**. If they have one, they can tick **Also go live on my YouTube channel** (after **Sign in with YouTube**), and the same stream goes live on both channels at once. That also works from the website and the Windows app.
+
+Some games block screen recording or sound capture (a black screen or silence). That is the game's choice, and no app can get around it.
+
 ## 4 · iPhone app
 Needs a **Mac with Xcode** and an Apple ID. Copy the `mobile` folder to the Mac, then run:
 ```bash
@@ -108,14 +118,15 @@ npm start
 Open `http://localhost:4000` and `http://127.0.0.1:4000` in two tabs. They count as two separate users.
 
 ## Good to know
-- **Phones send their camera and mic, not their game screen.** Android and iOS only allow capturing other apps' screens through special native screen-recording code, which this version doesn't include yet. To show a mobile game today, mirror the phone to a PC (for example with scrcpy) and share that window.
+- **iPhone**: the website works in Safari for login, invites, camera and mic, but Apple doesn't let websites capture the screen, so an iPhone can't send its game yet. That needs a ReplayKit broadcast extension built on a Mac (see "iPhone app"). Until then, mirror the iPhone to a PC (AirPlay receiver app) and share that window from the Windows app.
 - **Discord voice chat**: if you already talk on Discord, your friend's voice is in your game sound. Mute *Friend's mic* in the mixer so it isn't heard twice.
 - Website or phone hosts stream through the online server (video is passed through without re-encoding, so a small server is enough). The Windows app streams straight from your PC.
 - Upload speed: 720p30 needs about 5 Mbps of upload, and 1080p60 needs about 10 Mbps.
-- Server settings: `PORT` (4000), `DATA_DIR` (accounts database), `METERED_DOMAIN`, `METERED_API_KEY`, `TURN_URL`, `TURN_USER`, `TURN_PASS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PUBLIC_URL`, `RELAY_REENCODE=1` (re-encode on the server), `X264_PRESET`, `FFMPEG_PATH`, `NO_HTTPS=1`.
+- Server settings: `PORT` (4000), `DATA_DIR` (accounts database), `METERED_DOMAIN`, `METERED_API_KEY`, `TURN_URL`, `TURN_USER`, `TURN_PASS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PUBLIC_URL`, `RELAY_REENCODE=1` (re-encode on the server), `X264_PRESET`, `X264_PRESET_SPLIT` (two-phone split screen, default superfast), `FFMPEG_PATH`, `NO_HTTPS=1`.
 
 ## Scaling to many users
 - **Video between friends doesn't touch the server.** It goes directly between the two players (or through the TURN relay), so friends, invites and logins are cheap: one small server handles thousands of people online.
+- **Two phones in one split screen is the heaviest job**: the server decodes both games and encodes a new picture, about one full CPU core per stream at 720p (use Render's Standard plan or bigger, or set `X264_PRESET_SPLIT=ultrafast`). A single phone stream is just passed through and costs almost nothing.
 - **What costs server power is streaming from the website or phone**, because the server forwards that video to YouTube. The Windows app streams from the user's own PC and costs the server nothing. Each website stream uses roughly the upload bitrate (4–9 Mbps) and a little CPU, so a $7 server handles a handful at once; for more, raise the plan or run several copies.
 - **TURN relay traffic** grows with users whose networks block direct connections; Metered's paid plans or your own coturn servers handle that.
 - **YouTube API quota**: Google gives 10,000 units/day by default; each Go live uses about 150, so about 60 sign-in streams a day. Request a quota increase in Google Cloud when you grow; stream-key streams don't use quota.

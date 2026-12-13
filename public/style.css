@@ -165,6 +165,12 @@ body:not(.view-studio) .view-studio-only, body:not(.view-home) .view-home-only {
 .picker { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px; max-height: 60vh; overflow: auto; margin-top: 14px; }
 .picker button { display: flex; flex-direction: column; gap: 6px; padding: 8px; text-align: left; white-space: normal; }
 .picker img { width: 100%; aspect-ratio: 16 / 9; object-fit: contain; background: #000; border-radius: 6px; }
+body:not(.has-gc) .game-only { display: none !important; }
+.card .sub { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.card h3 { font-size: 14px; margin: 0 0 6px; }
+.feed-state { background: #0e121a; border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; font-size: 13px; color: var(--muted); }
+.feed-state.on { color: #5fe39a; border-color: #2a6b47; }
+.co-targets { color: #5fe39a; }
 .yt-btn { background: #ff0033; border-color: #ff0033; color: #fff; font-weight: 700; padding: 10px; }
 .yt-btn:hover { background: #ff2a52; }
 .yt-ch { display: flex; align-items: center; gap: 10px; background: #0e121a; border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; }

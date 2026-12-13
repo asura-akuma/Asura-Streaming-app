@@ -219,7 +219,24 @@ function onNet(m) {
       loadFriends();
       break;
     case 'youtube-changed':
-      if (hostReady) loadYouTube();
+      if (ROLE) loadYouTube();
+      break;
+    case 'phone-feed':
+      if (m.party !== party || ROLE !== 'host') break;
+      friendFeedReady = !!m.ready;
+      renderFriendFeed();
+      if (m.ready) toast(`${m.user.username}'s phone game is connected`);
+      break;
+    case 'co-stream':
+      if (m.party !== party) break;
+      if (m.self) {
+        $('#coStream').checked = m.on;
+        $('#coStatus').textContent = m.on ? `✓ The stream will also go live on your channel “${m.channelTitle}” when the host starts.` : 'Your viewers can watch the same stream on your own channel.';
+      } else if (ROLE === 'host') {
+        if (m.on) coStreamers.set(m.user.id, m.user.username); else coStreamers.delete(m.user.id);
+        renderCoTargets();
+        toast(m.on ? `${m.user.username} will also go live on their channel “${m.channelTitle}”` : `${m.user.username} turned off streaming on their channel`);
+      }
       break;
     case 'notice':
       toast(m.message);
@@ -434,9 +451,10 @@ function enterStudio(role, j) {
   b.toggle('is-guest', role === 'guest');
   b.toggle('is-phonecam', IS_PHONE_CAM);
   setView('studio');
+  loadYouTube();
   if (role === 'host') {
     initHostOnce();
-    loadYouTube();
+    renderFriendFeed();
     $('#roleBadge').textContent = 'Host';
     renderPeers();
     renderInviteSelect();
@@ -473,6 +491,11 @@ document.addEventListener('visibilitychange', () => { if (ROLE && document.visib
 function leaveStudio(skipNotify) {
   if (!ROLE) return;
   if (live) stopLive();
+  gcStop();
+  friendFeedReady = false;
+  coStreamers.clear();
+  renderCoTargets();
+  $('#coStream').checked = false;
   if (recFile) recFile.rec.stop();
   if (party && !skipNotify) nsend({ type: 'leave', party });
   for (const id of [...peers.keys()]) dropPeer(id);
@@ -1115,31 +1138,53 @@ function pickMime() {
 }
 function outputStream() { return new MediaStream([programTrack(), dest.stream.getAudioTracks()[0]]); }
 
+/* Where one "Go live" sends the stream: my channel (YouTube sign-in or stream key) plus the
+   channel of every player who ticked "Also go live on my channel". */
+function checkDestination() {
+  if (useYouTubeAccount()) {
+    if (!ytState.connected) throw new Error('Press “Sign in with YouTube” first (or tick “Use a stream key instead”).');
+    return;
+  }
+  if (!$('#streamKey').value.trim()) { $('#streamKey').focus(); throw new Error('Paste your YouTube stream key first.'); }
+  const rtmp = $('#rtmpSel').value === 'custom' ? $('#rtmpCustom').value.trim() : $('#rtmpSel').value;
+  if (!rtmp) throw new Error('Enter the RTMP server address.');
+}
+async function resolveTargets() {
+  checkDestination();
+  const useAccount = useYouTubeAccount();
+  const r = await api('/live/targets', { party, useAccount, title: $('#ytTitle').value.trim(), privacy: $('#ytPrivacy').value });
+  for (const w of r.warnings || []) toast(w, 9000);
+  const mine = r.targets.filter((t) => t.mine);
+  const others = r.targets.filter((t) => !t.mine);
+  if (!useAccount) {
+    const rtmp = $('#rtmpSel').value === 'custom' ? $('#rtmpCustom').value.trim() : $('#rtmpSel').value;
+    mine.push({ url: rtmp, key: $('#streamKey').value.trim() });
+  }
+  return {
+    targets: [...mine, ...others].map((t) => ({ url: t.url, key: t.key })),
+    watchUrl: (mine[0] && mine[0].watchUrl) || null,
+    also: others.map((t) => t.owner),
+  };
+}
+
 let goingLive = false;
 async function goLive() {
   if (live || goingLive) return;
   if (!window.MediaRecorder) return toast('This device cannot encode video. Use the Windows app or Chrome.');
-  let rtmp, key, watchUrl = null;
-  if (useYouTubeAccount()) {
-    // Signed in with YouTube: the server creates a broadcast on the user's own channel
-    if (!ytState.connected) return toast('Press “Sign in with YouTube” first (or tick “Use a stream key instead”).');
-    goingLive = true;
-    setLiveUI('starting');
-    try {
-      const b = await api('/youtube/broadcast', { title: $('#ytTitle').value.trim(), privacy: $('#ytPrivacy').value });
-      rtmp = b.url; key = b.key; watchUrl = b.watchUrl;
-    } catch (e) {
-      goingLive = false;
-      setLiveUI('off');
-      return toast(e.message, 10000);
-    }
+  let dest, watchUrl = null;
+  try { checkDestination(); } catch (e) { return toast(e.message); }
+  goingLive = true;
+  setLiveUI('starting');
+  try {
+    dest = await resolveTargets();
+    watchUrl = dest.watchUrl;
+  } catch (e) {
     goingLive = false;
-  } else {
-    key = $('#streamKey').value.trim();
-    if (!key) { toast('Paste your YouTube stream key first.'); $('#streamKey').focus(); return; }
-    rtmp = $('#rtmpSel').value === 'custom' ? $('#rtmpCustom').value.trim() : $('#rtmpSel').value;
-    if (!rtmp) return toast('Enter the RTMP server address.');
+    setLiveUI('off');
+    return toast(e.message, 10000);
   }
+  goingLive = false;
+  if (dest.also.length) toast(`Also going live on ${dest.also.join(', ')}'s channel`);
   await ac.resume();
   if (watchUrl) { $('#watchLink').href = watchUrl; }
 
@@ -1153,6 +1198,7 @@ async function goLive() {
       videoKeyFrameIntervalDuration: 2000, // YouTube wants a keyframe at least every 4 s
     });
   } catch (e) {
+    setLiveUI('off');
     return toast('Could not start the encoder: ' + e.message);
   }
   const ws = new WebSocket(nativeInfo ? nativeInfo.ingest : wsUrl('/ingest'));
@@ -1162,7 +1208,7 @@ async function goLive() {
 
   ws.onopen = () => ws.send(JSON.stringify({
     type: 'start', token, secret: nativeInfo && nativeInfo.secret,
-    url: rtmp, key, videoBitrate: q.vb, fps: q.fps, mime: rec.mimeType,
+    targets: dest.targets, videoBitrate: q.vb, fps: q.fps, mime: rec.mimeType,
   }));
   ws.onmessage = (e) => {
     let m;
@@ -1279,6 +1325,7 @@ function renderYouTube() {
   $('#ytOn').hidden = !ytState.connected;
   $('#ytChannel').textContent = ytState.channelTitle || '';
   $('#keyBox').hidden = useYouTubeAccount();
+  $('#guestYtConnect').hidden = !ytState.available || ytState.connected;
   if (ytState.connected) { clearInterval(ytPoll); ytPoll = null; }
 }
 // Google does not allow sign-in inside embedded app windows, so open the system browser.
@@ -1311,6 +1358,158 @@ function bindYouTubeUI() {
     await api('/youtube/disconnect', {}).catch(() => {});
     loadYouTube();
   };
+}
+
+/* ------------------------------------------------------------------ phone game streaming (Android app)
+   The native GameCapture plugin records the phone screen (the game), game sound, mic and a
+   floating selfie-camera bubble and sends it to the server. Host: the server sends it to YouTube
+   (combined with player 2's phone game when they send theirs). Player 2: waits in the server
+   and joins the host's stream when the host goes live. */
+const GC = (() => {
+  const c = window.Capacitor;
+  try {
+    return c && c.isNativePlatform && c.isNativePlatform() && c.getPlatform() === 'android' && c.Plugins && c.Plugins.GameCapture ? c.Plugins.GameCapture : null;
+  } catch { return null; }
+})();
+let gcState = 'off'; // off | starting | connecting | standby | live
+let gcRole = null;
+let friendFeedReady = false;
+const coStreamers = new Map(); // userId -> username (host view)
+
+function setGcUI(state, text) {
+  gcState = state;
+  const busy = state !== 'off';
+  $('#gcStart').hidden = busy;
+  $('#gcStop').hidden = !busy || gcRole !== 'host';
+  $('#gcSend').hidden = busy;
+  $('#gcSendStop').hidden = !busy || gcRole !== 'guest';
+  for (const id of ['#gcCam', '#gcMic', '#gcGame', '#gcLayout', '#gcQuality', '#gcgCam', '#gcgMic']) $(id).disabled = busy;
+  if (!busy) $('#gcWatch').hidden = true;
+  if (text !== undefined) $(gcRole === 'guest' ? '#gcGuestStatus' : '#gcStatus').textContent = text;
+}
+
+function renderFriendFeed() {
+  const el = $('#friendFeed');
+  const name = (peerBySlot('friend') || {}).name || 'Player 2';
+  el.textContent = friendFeedReady ? `✓ ${name}'s phone game is connected – it goes into the split screen` : `${name}'s game: not connected (they press “Send my phone game”)`;
+  el.classList.toggle('on', friendFeedReady);
+}
+
+function renderCoTargets() {
+  const el = $('#coTargets');
+  const names = [...coStreamers.values()];
+  el.hidden = !names.length;
+  el.textContent = names.length ? `✓ Also goes live on ${names.join(', ')}'s channel` : '';
+}
+
+async function gcStartHost() {
+  if (!GC || gcState !== 'off') return;
+  gcRole = 'host';
+  let dest;
+  try { checkDestination(); } catch (e) { return toast(e.message); }
+  setGcUI('starting', 'Getting YouTube ready…');
+  try { dest = await resolveTargets(); } catch (e) { setGcUI('off', ''); return toast(e.message, 10000); }
+  const hd = $('#gcQuality').value === '1080';
+  const outBitrate = hd ? 6500 : 4000;
+  const duo = friendFeedReady;
+  const start = {
+    type: 'start', token, mode: 'duo', party, layout: $('#gcLayout').value, fps: 30,
+    videoBitrate: outBitrate, mime: 'video/x-flv; codecs="avc1, mp4a"', targets: dest.targets,
+  };
+  if (dest.watchUrl) $('#gcWatch').href = dest.watchUrl;
+  try {
+    const r = await GC.start({
+      wsUrl: wsUrl('/ingest'), start, height: hd ? 1080 : 720, fps: 30,
+      videoBitrate: duo ? (hd ? 4500 : 3000) : outBitrate, // with a split screen the server re-encodes anyway
+      gameAudio: $('#gcGame').checked, mic: $('#gcMic').checked, cameraBubble: $('#gcCam').checked,
+    });
+    setGcUI('connecting', 'Connecting to YouTube… now open your game.');
+    if (dest.also.length) toast(`Also going live on ${dest.also.join(', ')}'s channel`);
+    afterGcStart(r, $('#gcCam').checked);
+  } catch (e) {
+    setGcUI('off', '');
+    toast(e.message || String(e), 8000);
+  }
+}
+
+async function gcStartGuest() {
+  if (!GC || gcState !== 'off' || !party) return;
+  gcRole = 'guest';
+  setGcUI('starting', 'Starting…');
+  try {
+    const r = await GC.start({
+      wsUrl: wsUrl('/ingest'),
+      start: { type: 'start', token, mode: 'feed', party, mime: 'video/x-flv' },
+      height: 720, fps: 30, videoBitrate: 3000,
+      gameAudio: true, mic: $('#gcgMic').checked, cameraBubble: $('#gcgCam').checked,
+    });
+    setGcUI('connecting', 'Connecting… now open your game.');
+    afterGcStart(r, $('#gcgCam').checked);
+  } catch (e) {
+    setGcUI('off', '');
+    toast(e.message || String(e), 8000);
+  }
+}
+
+function afterGcStart(r, wantedCam) {
+  if (r && !r.audio) toast('Microphone permission is off, so there is no game sound or mic.', 8000);
+  else if (r && !r.gameAudio) toast('This phone can\'t record game sound (Android 10 or newer is needed). Your mic still works.', 8000);
+  if (wantedCam && r && !r.cameraBubble) {
+    if (confirm('The selfie camera bubble needs “Display over other apps”. Open that setting now? (Turn it on, come back, and start again to get the bubble.)')) GC.openOverlaySettings();
+  }
+}
+
+function gcStop() {
+  if (GC && gcState !== 'off') GC.stop();
+}
+
+function bindGameCapture() {
+  if (!GC) return;
+  document.body.classList.add('has-gc');
+  $('#gcStart').onclick = gcStartHost;
+  $('#gcStop').onclick = gcStop;
+  $('#gcSend').onclick = gcStartGuest;
+  $('#gcSendStop').onclick = gcStop;
+  GC.addListener('state', (e) => {
+    const host = gcRole === 'host';
+    switch (e.state) {
+      case 'connecting': setGcUI('connecting'); break;
+      case 'standby': setGcUI('standby', '✓ Ready. Your game joins the stream when the host goes live.'); break;
+      case 'live':
+        setGcUI('live', host ? '● LIVE – YouTube shows it in about 15 seconds.' : '● Your game is in the live stream!');
+        if (host && $('#gcWatch').getAttribute('href') !== '#') $('#gcWatch').hidden = false;
+        break;
+      default: // ended | stopped | error
+        setGcUI('off', e.state === 'error' ? '⚠ ' + (e.message || 'Stopped') : 'Stopped.');
+        if (e.message) toast(e.message, 9000);
+        $('#gcWatch').setAttribute('href', '#');
+        gcRole = null;
+    }
+  });
+  GC.addListener('status', (m) => {
+    if (gcRole !== 'host' || gcState === 'off') return;
+    const slow = m.speed !== null && m.speed !== undefined && m.speed < 0.95;
+    $('#gcStatus').textContent = `● LIVE · ${Math.round(m.fps || 0)} fps · ${Math.round(m.kbps || 0)} kbps` + (slow ? ' · ⚠ upload too slow – pick 720p' : '');
+  });
+  GC.addListener('local', (m) => {
+    if (gcRole === 'guest' && gcState === 'live') $('#gcGuestStatus').textContent = `● Your game is in the live stream · ${m.localFps} fps` + (m.queued > 1500000 ? ' · ⚠ slow upload' : '');
+  });
+  GC.addListener('notice', (m) => toast(m.message, 8000));
+  GC.isSupported().then((r) => { if (r.running) toast('A phone stream is still running – stop it from the notification.'); }).catch(() => {});
+}
+
+function bindCoStream() {
+  $('#coStream').onchange = () => {
+    const on = $('#coStream').checked;
+    if (on && !ytState.connected) {
+      $('#coStream').checked = false;
+      if (!ytState.available) return toast('YouTube sign-in is not set up on this server yet.');
+      $('#guestYtConnect').hidden = false;
+      return toast('Sign in with YouTube first, then tick this again.');
+    }
+    if (party) nsend({ type: 'co-stream', party, on });
+  };
+  $('#guestYtConnect').onclick = () => $('#ytConnect').click();
 }
 
 /* ------------------------------------------------------------------ host UI */
@@ -1528,6 +1727,8 @@ async function boot() {
   bindHome();
   bindSourceUI();
   bindStudioUI();
+  bindGameCapture();
+  bindCoStream();
   if (!token) return setView('auth');
   try {
     const r = await api('/me');

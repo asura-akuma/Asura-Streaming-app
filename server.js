@@ -17,6 +17,7 @@ const express = require('express');
 const { WebSocketServer } = require('ws');
 const { DatabaseSync } = require('node:sqlite');
 const createIngest = require('./lib/ingest');
+const { FeedHub } = require('./lib/feeds');
 
 const PORT = Number(process.env.PORT) || 4000;
 const HTTPS_PORT = Number(process.env.HTTPS_PORT) || 4443;
@@ -349,28 +350,60 @@ app.post('/api/youtube/disconnect', requireUser, wrap(async (req, res) => {
 }));
 
 // Creates a new live broadcast on the user's own channel and returns where to send the video.
+async function createBroadcast(userId, title, privacy) {
+  const token = await ytAccessToken(userId);
+  const stream = await ytApi(token, 'POST', 'liveStreams?part=snippet,cdn,contentDetails', {
+    snippet: { title },
+    cdn: { ingestionType: 'rtmp', resolution: 'variable', frameRate: 'variable' },
+    contentDetails: { isReusable: false },
+  });
+  const broadcast = await ytApi(token, 'POST', 'liveBroadcasts?part=snippet,status,contentDetails', {
+    snippet: { title, scheduledStartTime: new Date().toISOString() },
+    status: { privacyStatus: privacy, selfDeclaredMadeForKids: false },
+    contentDetails: { enableAutoStart: true, enableAutoStop: true, latencyPreference: 'low', enableDvr: true, monitorStream: { enableMonitorStream: false } },
+  });
+  await ytApi(token, 'POST', `liveBroadcasts/bind?id=${encodeURIComponent(broadcast.id)}&part=id,contentDetails&streamId=${encodeURIComponent(stream.id)}`);
+  const info = stream.cdn.ingestionInfo;
+  return { url: info.ingestionAddress, key: info.streamName, broadcastId: broadcast.id, watchUrl: `https://www.youtube.com/watch?v=${broadcast.id}` };
+}
+const liveTitle = (req) => String(req.body.title || '').trim().slice(0, 100) || `${req.user.username} – live on Asura Streaming`;
+const livePrivacy = (req) => (['public', 'unlisted', 'private'].includes(req.body.privacy) ? req.body.privacy : 'public');
+
 app.post('/api/youtube/broadcast', requireUser, wrap(async (req, res) => {
   try {
-    const title = String(req.body.title || '').trim().slice(0, 100) || `${req.user.username} – live on Asura Streaming`;
-    const privacy = ['public', 'unlisted', 'private'].includes(req.body.privacy) ? req.body.privacy : 'public';
-    const token = await ytAccessToken(req.user.id);
-    const stream = await ytApi(token, 'POST', 'liveStreams?part=snippet,cdn,contentDetails', {
-      snippet: { title },
-      cdn: { ingestionType: 'rtmp', resolution: 'variable', frameRate: 'variable' },
-      contentDetails: { isReusable: false },
-    });
-    const broadcast = await ytApi(token, 'POST', 'liveBroadcasts?part=snippet,status,contentDetails', {
-      snippet: { title, scheduledStartTime: new Date().toISOString() },
-      status: { privacyStatus: privacy, selfDeclaredMadeForKids: false },
-      contentDetails: { enableAutoStart: true, enableAutoStop: true, latencyPreference: 'low', enableDvr: true, monitorStream: { enableMonitorStream: false } },
-    });
-    await ytApi(token, 'POST', `liveBroadcasts/bind?id=${encodeURIComponent(broadcast.id)}&part=id,contentDetails&streamId=${encodeURIComponent(stream.id)}`);
-    const info = stream.cdn.ingestionInfo;
-    res.json({ url: info.ingestionAddress, key: info.streamName, broadcastId: broadcast.id, watchUrl: `https://www.youtube.com/watch?v=${broadcast.id}` });
+    res.json(await createBroadcast(req.user.id, liveTitle(req), livePrivacy(req)));
   } catch (e) {
     if (e instanceof YouTubeError) return res.status(400).json({ error: e.message });
     throw e;
   }
+}));
+
+// Everywhere one "Go live" should send the stream: the host's channel (when signed in with
+// YouTube) plus the channel of every player in the party who ticked "Also go live on my channel".
+app.post('/api/live/targets', requireUser, wrap(async (req, res) => {
+  const title = liveTitle(req);
+  const privacy = livePrivacy(req);
+  const targets = [];
+  const warnings = [];
+  if (req.body.useAccount) {
+    try {
+      targets.push({ ...(await createBroadcast(req.user.id, title, privacy)), owner: req.user.username, mine: true });
+    } catch (e) {
+      if (e instanceof YouTubeError) return res.status(400).json({ error: e.message });
+      throw e;
+    }
+  }
+  const p = parties.get(String(req.body.party || ''));
+  if (p && p.host.user.id === req.user.id) {
+    for (const [uid, username] of p.coStream) {
+      try {
+        targets.push({ ...(await createBroadcast(uid, title, privacy)), owner: username, mine: false });
+      } catch (e) {
+        warnings.push(`${username}'s channel: ${e.message}`);
+      }
+    }
+  }
+  res.json({ targets, warnings });
 }));
 
 /* ------------------------------------------------------------------ presence, invites, parties */
@@ -396,7 +429,12 @@ function connById(p, id) {
   const m = p.members.get(id);
   return m ? m.conn : null;
 }
+function closeFeed(partyId) {
+  const f = feeds.feeds.get(partyId);
+  if (f) f.ws.close();
+}
 function endParty(p) {
+  closeFeed(p.id);
   for (const m of p.members.values()) {
     send(m.conn.ws, { type: 'party-ended', party: p.id });
     m.conn.parties.delete(p.id);
@@ -409,6 +447,9 @@ function leaveParty(conn, p) {
   if (p.host === conn) return endParty(p);
   if (p.members.delete(conn.id)) {
     conn.parties.delete(p.id);
+    const f = feeds.feeds.get(p.id);
+    if (f && f.user.id === conn.user.id && ![...p.members.values()].some((x) => x.conn.user.id === conn.user.id)) closeFeed(p.id);
+    if (p.coStream.delete(conn.user.id)) send(p.host.ws, { type: 'co-stream', party: p.id, user: { id: conn.user.id, username: conn.user.username }, on: false });
     send(p.host.ws, { type: 'member-left', party: p.id, conn: conn.id });
   }
 }
@@ -416,7 +457,7 @@ function leaveParty(conn, p) {
 const handlers = {
   'start-party'(conn) {
     for (const id of conn.parties) { const p = parties.get(id); if (p && p.host === conn) endParty(p); }
-    const p = { id: crypto.randomBytes(8).toString('hex'), host: conn, members: new Map(), invites: new Map() };
+    const p = { id: crypto.randomBytes(8).toString('hex'), host: conn, members: new Map(), invites: new Map(), coStream: new Map() };
     parties.set(p.id, p);
     conn.parties.add(p.id);
     send(conn.ws, { type: 'party-started', party: p.id });
@@ -478,6 +519,18 @@ const handlers = {
     leaveParty(member.conn, p);
   },
 
+  // Player 2: "Also go live on my YouTube channel"
+  'co-stream'(conn, m, p) {
+    const member = p && p.members.get(conn.id);
+    if (!member || member.slot !== 'friend') return;
+    const row = yt.get.get(conn.user.id);
+    const on = !!m.on && !!row;
+    if (m.on && !row) send(conn.ws, { type: 'notice', message: 'Sign in with YouTube first.' });
+    if (on) p.coStream.set(conn.user.id, conn.user.username); else p.coStream.delete(conn.user.id);
+    send(conn.ws, { type: 'co-stream', party: p.id, on, self: true, channelTitle: row ? row.channel_title : null });
+    send(p.host.ws, { type: 'co-stream', party: p.id, user: { id: conn.user.id, username: conn.user.username }, on, channelTitle: row ? row.channel_title : null });
+  },
+
   signal(conn, m, p) {
     if (!p || !inParty(p, conn)) return;
     const target = connById(p, m.to);
@@ -528,11 +581,32 @@ function onSocket(ws) {
 const socketWss = new WebSocketServer({ noServer: true, maxPayload: 512 * 1024 });
 socketWss.on('connection', onSocket);
 const ingestWss = new WebSocketServer({ noServer: true, maxPayload: 64 * 1024 * 1024 });
+// Phone game feeds (player 2's phone waiting to be put into the host's split screen)
+const feeds = new FeedHub((partyId, user, ready) => {
+  const p = parties.get(partyId);
+  if (p) send(p.host.ws, { type: 'phone-feed', party: partyId, user: { id: user.id, username: user.username }, ready });
+});
 ingestWss.on('connection', createIngest({
   ffmpegPath: FFMPEG,
   allowCopy: process.env.RELAY_REENCODE !== '1',
   x264Preset: process.env.X264_PRESET || 'veryfast',
+  compositePreset: process.env.X264_PRESET_SPLIT || 'superfast',
   authorize: (m) => (userFromToken(m.token) ? null : 'Please log in again before going live.'),
+  getFeed: (m) => {
+    const user = userFromToken(m.token);
+    const p = parties.get(String(m.party || ''));
+    if (!p) return 'Your studio was closed. Open it again and invite your friend.';
+    if (p.host.user.id !== user.id) return 'Only the host can go live.';
+    return feeds.get(p.id); // null → stream only your own game
+  },
+  onFeed: (ws, m) => {
+    const user = userFromToken(m.token);
+    const p = parties.get(String(m.party || ''));
+    if (!p) return 'The studio you joined was closed.';
+    const isPlayer2 = [...p.members.values()].some((x) => x.slot === 'friend' && x.conn.user.id === user.id);
+    if (!isPlayer2) return 'Join your friend\'s studio first.';
+    return feeds.register(p.id, user, ws);
+  },
 }));
 
 setInterval(() => {

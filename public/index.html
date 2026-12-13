@@ -93,11 +93,48 @@
       <ul id="peerList" class="peers"></ul>
     </section>
 
+    <!-- phone game streaming (Android app, host) -->
+    <section class="card host-only game-only">
+      <h2>🎮 Stream my phone game</h2>
+      <p class="hint">Sends your phone screen (the game), game sound, mic and a floating selfie camera to YouTube. If player 2 sends their phone game too, both games appear in one split screen.</p>
+      <p id="friendFeed" class="feed-state">Player 2's game: not connected</p>
+      <label class="check"><input type="checkbox" id="gcCam" checked> Selfie camera bubble</label>
+      <label class="check"><input type="checkbox" id="gcMic" checked> My mic</label>
+      <label class="check"><input type="checkbox" id="gcGame" checked> Game sound</label>
+      <label>Split screen
+        <select id="gcLayout"><option value="stack">Top and bottom</option><option value="side">Side by side</option></select>
+      </label>
+      <label>Quality
+        <select id="gcQuality"><option value="720">720p · 30 fps (4 Mbps upload)</option><option value="1080">1080p · 30 fps (7 Mbps upload)</option></select>
+      </label>
+      <div class="row">
+        <button id="gcStart" class="primary wide">● Go live from my phone</button>
+        <button id="gcStop" class="danger wide" hidden>■ Stop stream</button>
+      </div>
+      <a id="gcWatch" class="watch" href="#" target="_blank" rel="noopener" hidden>Open my live stream on YouTube ↗</a>
+      <p class="hint" id="gcStatus">Uses the YouTube settings in “Go live on YouTube” below. After it starts, open your game – the notification has a Stop button.</p>
+    </section>
+
     <!-- party (guest) -->
     <section class="card guest-only">
       <h2 id="guestTitle">In the studio</h2>
       <p class="hint" id="guestHint"></p>
       <div class="row not-phonecam"><button id="guestPhoneCamBtn" class="ghost wide">📱 Add my phone camera</button></div>
+      <div class="game-only not-phonecam sub">
+        <h3>🎮 My phone game</h3>
+        <label class="check"><input type="checkbox" id="gcgCam" checked> Selfie camera bubble</label>
+        <label class="check"><input type="checkbox" id="gcgMic" checked> My mic</label>
+        <div class="row">
+          <button id="gcSend" class="primary wide">🎮 Send my phone game</button>
+          <button id="gcSendStop" class="danger wide" hidden>■ Stop sending</button>
+        </div>
+        <p class="hint" id="gcGuestStatus">Your game, game sound, mic and camera go into the host's stream next to their game.</p>
+      </div>
+      <div class="not-phonecam sub">
+        <label class="check"><input type="checkbox" id="coStream"> Also go live on my YouTube channel</label>
+        <button id="guestYtConnect" class="yt-btn wide" hidden>▶ Sign in with YouTube</button>
+        <p class="hint" id="coStatus">Your viewers can watch the same stream on your own channel. No channel? Leave this off – you still appear in the host's stream.</p>
+      </div>
     </section>
 
     <!-- sources (both) -->
@@ -227,6 +264,7 @@
         <button id="liveBtn" class="primary wide">● Go live</button>
         <button id="stopBtn" class="danger wide" hidden>■ End stream</button>
       </div>
+      <p id="coTargets" class="hint co-targets" hidden></p>
       <a id="watchLink" class="watch" href="#" target="_blank" rel="noopener" hidden>Open my live stream on YouTube ↗</a>
       <div class="row"><button id="recBtn" class="ghost wide">⏺ Record to file</button></div>
       <p class="hint">The stream shows on YouTube about 10–20 seconds after you start.</p>
