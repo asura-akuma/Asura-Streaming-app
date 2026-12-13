@@ -1,0 +1,20 @@
+{
+  "name": "asura-streaming-mobile",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Asura Streaming for Android and iPhone (Capacitor shell around the online studio).",
+  "scripts": {
+    "set-server": "node scripts/configure.js",
+    "sync": "npx cap sync",
+    "android:apk": "node scripts/build-android.js",
+    "android:open": "npx cap open android",
+    "ios:open": "npx cap open ios"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/browser": "^9.0.2",
+    "@capacitor/cli": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@capacitor/ios": "^9.2.0"
+  }
+}

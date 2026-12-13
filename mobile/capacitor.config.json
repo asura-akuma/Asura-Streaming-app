@@ -1,0 +1,17 @@
+{
+  "appId": "app.asurastreaming.mobile",
+  "appName": "Asura Streaming",
+  "webDir": "www",
+  "server": {
+    "url": "https://asura-streaming.onrender.com",
+    "cleartext": false,
+    "errorPath": "index.html"
+  },
+  "android": {
+    "backgroundColor": "#0a0c11"
+  },
+  "ios": {
+    "backgroundColor": "#0a0c11",
+    "contentInset": "always"
+  }
+}

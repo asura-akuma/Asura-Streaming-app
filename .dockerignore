@@ -1,0 +1,7 @@
+node_modules
+data
+desktop
+mobile
+tools
+*.md
+.git

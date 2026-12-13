@@ -1,0 +1,51 @@
+{
+  "name": "asura-streaming-desktop",
+  "productName": "Asura Streaming",
+  "version": "1.0.0",
+  "description": "Asura Streaming for Windows – stream with a friend to YouTube.",
+  "author": "Asura Streaming",
+  "main": "main.js",
+  "studioServerUrl": "https://asura-streaming.onrender.com",
+  "scripts": {
+    "sync": "node -e \"require('fs').copyFileSync('../lib/ingest.js','ingest.js');require('fs').copyFileSync('../public/icon.svg','icon.svg')\"",
+    "start": "npm run sync && electron .",
+    "dist": "npm run sync && electron-builder --win nsis"
+  },
+  "dependencies": {
+    "ffmpeg-static": "^5.2.0",
+    "ws": "^8.18.0"
+  },
+  "build": {
+    "appId": "app.asurastreaming.desktop",
+    "productName": "Asura Streaming",
+    "files": [
+      "main.js",
+      "preload.js",
+      "ingest.js",
+      "setup.html",
+      "icon.svg",
+      "icon.png",
+      "package.json"
+    ],
+    "asarUnpack": [
+      "node_modules/ffmpeg-static/**"
+    ],
+    "directories": {
+      "output": "dist"
+    },
+    "win": {
+      "target": "nsis",
+      "icon": "icon.png",
+      "signAndEditExecutable": false
+    },
+    "nsis": {
+      "oneClick": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true
+    }
+  },
+  "devDependencies": {
+    "electron": "^45.7.0",
+    "electron-builder": "^26.18.0"
+  }
+}

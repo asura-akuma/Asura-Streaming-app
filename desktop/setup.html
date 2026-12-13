@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; img-src 'self'">
+<title>Asura Streaming – connect</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #0a0c11; color: #e9edf5; font: 14px/1.5 system-ui, "Segoe UI", sans-serif; }
+  body { display: grid; place-items: center; }
+  .card { background: #161b26; border: 1px solid #252c3b; border-radius: 16px; padding: 28px; width: 420px; text-align: center; }
+  img { width: 64px; height: 64px; }
+  h1 { font-size: 20px; margin: 10px 0 4px; }
+  p { color: #8b94a8; font-size: 13px; }
+  input { width: 100%; box-sizing: border-box; background: #0e121a; border: 1px solid #252c3b; border-radius: 9px; padding: 10px; color: #e9edf5; font: inherit; margin-top: 10px; }
+  button { width: 100%; margin-top: 12px; background: #ff3d57; border: 0; border-radius: 9px; padding: 10px; color: #fff; font: inherit; font-weight: 700; cursor: pointer; }
+  .err { color: #ff8597; min-height: 1.5em; }
+</style>
+</head>
+<body>
+  <form class="card" id="f">
+    <img src="icon.svg" alt="">
+    <h1>Connect to your server</h1>
+    <p>Enter the address of your Asura Streaming server (the same address your friends use, e.g. https://asura-streaming.onrender.com).</p>
+    <input id="url" placeholder="https://your-server.example.com" autofocus>
+    <p class="err" id="err"></p>
+    <button type="submit">Connect</button>
+  </form>
+<script>
+  const err = new URLSearchParams(location.search).get('error');
+  if (err) document.getElementById('err').textContent = err;
+  window.studioNative.getServer().then((u) => { if (u) document.getElementById('url').value = u; });
+  document.getElementById('f').onsubmit = async (e) => {
+    e.preventDefault();
+    const problem = await window.studioNative.setServer(document.getElementById('url').value);
+    if (problem) document.getElementById('err').textContent = problem;
+  };
+</script>
+</body>
+</html>

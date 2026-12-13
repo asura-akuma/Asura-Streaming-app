@@ -1,0 +1,20 @@
+# One-click hosting on Render.com: New → Blueprint → pick this repository.
+services:
+  - type: web
+    name: asura-streaming
+    runtime: docker
+    plan: starter # $7/month, keeps accounts on a disk and never sleeps. "free" also works for testing (accounts reset on redeploy, sleeps when idle).
+    healthCheckPath: /healthz
+    envVars:
+      - key: METERED_DOMAIN # TURN relay so friends on different networks always connect (free tier at metered.ca)
+        sync: false
+      - key: METERED_API_KEY
+        sync: false
+      - key: GOOGLE_CLIENT_ID # "Sign in with YouTube" (Google Cloud → OAuth client; redirect URI https://<your-app>.onrender.com/api/youtube/callback)
+        sync: false
+      - key: GOOGLE_CLIENT_SECRET
+        sync: false
+    disk:
+      name: data
+      mountPath: /data
+      sizeGB: 1

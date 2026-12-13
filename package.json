@@ -1,0 +1,19 @@
+{
+  "name": "asura-streaming",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Two-player live streaming studio: split-screen game POVs, cameras, mics, image enhancer, streams to YouTube Live.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "ffmpeg-static": "^5.2.0",
+    "selfsigned": "^2.4.1",
+    "ws": "^8.18.0"
+  }
+}

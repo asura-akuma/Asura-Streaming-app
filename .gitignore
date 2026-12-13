@@ -1,0 +1,11 @@
+node_modules/
+data/
+desktop/dist/
+desktop/ingest.js
+desktop/icon.svg
+mobile/android/app/build/
+mobile/android/.gradle/
+mobile/android/local.properties
+mobile/.tmp/
+mobile/ios/App/build/
+*.log

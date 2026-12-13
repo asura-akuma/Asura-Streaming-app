@@ -1,0 +1,122 @@
+# Asura Streaming
+
+Stream with a friend to **YouTube Live**: both games side by side, both cameras and both voices, with an image enhancer and an audio mixer. You and your friend can be on **different networks anywhere online**. Each of you opens the app, logs in, adds the other as a friend, and invites them with one click.
+
+| Platform | What it is | Where |
+|---|---|---|
+| **Website** | Open the server address in Chrome or Edge | `public/` (served by `server.js`) |
+| **Windows app** | Installable `.exe` with its own screen picker, game-sound capture, and streaming from your own PC | `desktop/` |
+| **Android app** | Installable `.apk` | `mobile/android/` |
+| **iPhone app** | Xcode project (needs a Mac to build) | `mobile/ios/` |
+
+All of them use the **same accounts, friends and invites**, so a Windows user can invite an Android user and so on.
+
+## ⬇️ Download
+
+Get the latest **Windows installer** and **Android APK** from the [Releases page](https://github.com/asura-akuma/asura-streaming/releases/latest).
+
+```
+             ┌──────────── Online server (server.js) ─────────────┐
+             │ accounts · friends · who's online · invites ·       │
+             │ connection setup · TURN relay info · YouTube relay  │
+             └──────▲──────────────────────────────▲──────────────┘
+                    │ login / invite                │
+   You (host, Windows app / website)           Friend (any app)
+   game + cam + mic ◄──── direct WebRTC video & voice ────► game + cam + mic
+        │ split-screen + enhancer + mixer
+        └──► FFmpeg ──► YouTube Live
+```
+
+## How you use it
+
+1. Both of you open the app and **Create account**.
+2. On **Friends**, type your friend's username and press **Add friend**. They press **Accept**.
+3. When your friend shows **Online**, press **Invite**. Their app rings, and they press **Join**.
+4. Each of you shares your **game screen**, **camera** and **mic**.
+5. Optional: press **📱 Add my phone camera**, and the phone (logged in to the same account) asks **Use as camera?**
+6. Choose a layout and enhancer, press **▶ Sign in with YouTube** (once), and press **Go live**. The app creates the live stream on *your own* channel automatically. You can still tick **Use a stream key instead** and paste a key from YouTube Studio.
+
+### How each person streams to their own channel
+Everyone logs in with their own Asura account and connects their own YouTube channel with **Sign in with YouTube** (Google's official login: the app never sees your Google password). When you press Go live, the server asks YouTube to create a broadcast on your channel and the app sends the video there. YouTube needs live streaming enabled on the channel once at [youtube.com/features](https://www.youtube.com/features); the first time takes up to 24 hours.
+
+## 1 · Put the server online (required for different networks)
+
+The server must run on the internet. Your PC can't do this, because your friend can't reach it.
+
+### Option A: Render.com (easiest)
+1. On render.com: **New → Blueprint**, then pick this GitHub repository. `render.yaml` sets everything up.
+2. Your address looks like `https://asura-streaming.onrender.com`. The Windows and phone apps in the Releases already point there; if Render gives you a different address, change it in the app (**App → Change server…**) or rebuild with yours.
+
+The *starter* plan ($7/month) keeps accounts on a disk and never sleeps. The *free* plan works for testing, but it sleeps when idle and loses accounts when it redeploys.
+
+### Option B: any VPS with Docker
+```powershell
+docker build -t asura-streaming .
+docker run -d -p 80:4000 -v asura-data:/data asura-streaming
+```
+Put it behind HTTPS (for example Caddy or Cloudflare). Camera and mic only work on `https://` addresses.
+
+### TURN relay (strongly recommended)
+Many home and mobile networks block direct connections. Create a free account at **metered.ca** (TURN server, free tier), then set these environment variables on the server:
+`METERED_DOMAIN` (for example `yourapp.metered.live`) and `METERED_API_KEY`.
+Instead of Metered, you can use your own TURN server with `TURN_URL`, `TURN_USER` and `TURN_PASS`.
+
+### "Sign in with YouTube" setup (once, by the server owner)
+1. Go to [console.cloud.google.com](https://console.cloud.google.com), create a project, and enable **YouTube Data API v3**.
+2. **OAuth consent screen**: type External, app name *Asura Streaming*, add the scope `.../auth/youtube`, privacy policy URL `https://<your-server>/privacy.html`.
+3. **Credentials → Create OAuth client ID → Web application**, redirect URI `https://<your-server>/api/youtube/callback`.
+4. Put the client ID and secret in the server environment as `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET` (optionally `PUBLIC_URL=https://<your-server>`).
+
+While the Google app is in **Testing** mode, only up to 100 Google accounts you list as test users can sign in. For everyone, press **Publish app** and submit it for Google's verification (they check the privacy page and may ask for a short video of the sign-in). Until then, other users can always use a stream key.
+
+## 2 · Windows app
+```powershell
+cd desktop
+npm install
+npm start          # run it
+npm run dist       # build the installer: desktop\dist\Asura Streaming Setup 1.0.0.exe
+```
+On first start it asks for your server address (you can change it later in **App → Change server…**). To build it with your address built in, set `"studioServerUrl"` in `desktop/package.json` before `npm run dist`. Send the `Setup.exe` to your friend.
+
+Advantages over the website: it never pauses while the game is in front, you pick a game window with one click, game sound is captured automatically, and the stream is encoded on your own PC.
+The installer isn't code-signed, so Windows SmartScreen shows "Windows protected your PC" → **More info → Run anyway**. A code-signing certificate removes this.
+
+## 3 · Android app
+```powershell
+cd mobile
+npm run set-server -- https://your-server.onrender.com
+npx cap sync
+npm run android:apk  # → mobile\android\app\build\outputs\apk\debug\app-debug.apk
+```
+Send the APK to your phone or your friend's phone and install it (allow "install unknown apps"). For the Play Store, open it in Android Studio (`npm run android:open`) and build a signed release bundle.
+
+## 4 · iPhone app
+Needs a **Mac with Xcode** and an Apple ID. Copy the `mobile` folder to the Mac, then run:
+```bash
+npm install
+npm run set-server -- https://your-server.onrender.com
+npx cap sync ios
+npx cap open ios   # Xcode: choose your Team, then Run on your iPhone
+```
+To give it to friends, use TestFlight or the App Store (Apple Developer Program, $99/year).
+
+## Run everything on this PC (for testing)
+```powershell
+npm install
+npm start
+```
+Open `http://localhost:4000` and `http://127.0.0.1:4000` in two tabs. They count as two separate users.
+
+## Good to know
+- **Phones send their camera and mic, not their game screen.** Android and iOS only allow capturing other apps' screens through special native screen-recording code, which this version doesn't include yet. To show a mobile game today, mirror the phone to a PC (for example with scrcpy) and share that window.
+- **Discord voice chat**: if you already talk on Discord, your friend's voice is in your game sound. Mute *Friend's mic* in the mixer so it isn't heard twice.
+- Website or phone hosts stream through the online server (video is passed through without re-encoding, so a small server is enough). The Windows app streams straight from your PC.
+- Upload speed: 720p30 needs about 5 Mbps of upload, and 1080p60 needs about 10 Mbps.
+- Server settings: `PORT` (4000), `DATA_DIR` (accounts database), `METERED_DOMAIN`, `METERED_API_KEY`, `TURN_URL`, `TURN_USER`, `TURN_PASS`, `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `PUBLIC_URL`, `RELAY_REENCODE=1` (re-encode on the server), `X264_PRESET`, `FFMPEG_PATH`, `NO_HTTPS=1`.
+
+## Scaling to many users
+- **Video between friends doesn't touch the server.** It goes directly between the two players (or through the TURN relay), so friends, invites and logins are cheap: one small server handles thousands of people online.
+- **What costs server power is streaming from the website or phone**, because the server forwards that video to YouTube. The Windows app streams from the user's own PC and costs the server nothing. Each website stream uses roughly the upload bitrate (4–9 Mbps) and a little CPU, so a $7 server handles a handful at once; for more, raise the plan or run several copies.
+- **TURN relay traffic** grows with users whose networks block direct connections; Metered's paid plans or your own coturn servers handle that.
+- **YouTube API quota**: Google gives 10,000 units/day by default; each Go live uses about 150, so about 60 sign-in streams a day. Request a quota increase in Google Cloud when you grow; stream-key streams don't use quota.
+- **Database**: SQLite on one server is fine for tens of thousands of accounts. For several servers behind a load balancer, move accounts to Postgres and presence/invites to Redis.

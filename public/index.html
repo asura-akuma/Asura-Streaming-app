@@ -1,0 +1,262 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0c11">
+<title>Asura Streaming</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="view-loading">
+<div id="secureWarn" class="banner" hidden>
+  Camera, mic and screen sharing need a secure (https://) address. Open the app through your server's https address.
+</div>
+<div id="offlineBanner" class="banner" hidden>Reconnecting to the server…</div>
+
+<header class="topbar">
+  <div class="brand"><img src="icon.svg" alt="" class="logo">Asura Streaming</div>
+  <span id="roleBadge" class="badge view-studio-only"></span>
+  <div class="spacer"></div>
+  <div id="recPill" class="rec-pill" hidden>REC <span id="recTime">0:00</span></div>
+  <div id="livePill" class="live-pill" hidden><span class="blink"></span>LIVE <span id="liveTime">0:00</span></div>
+  <button id="leaveBtn" class="ghost sm view-studio-only">← Leave studio</button>
+  <div class="me view-home-only"><span class="dot ok"></span><b id="meName"></b><button id="logoutBtn" class="ghost sm">Log out</button></div>
+</header>
+
+<!-- ======================================================= LOGIN ======================================================= -->
+<main id="authView" class="auth view">
+  <section class="card auth-card">
+    <img src="icon.svg" alt="" class="auth-logo">
+    <h1>Asura Streaming</h1>
+    <p class="hint center">Stream with a friend to YouTube – both games side by side, both cameras and voices.</p>
+    <div class="tabs"><button id="tabLogin" class="on">Log in</button><button id="tabSignup">Create account</button></div>
+    <form id="authForm" autocomplete="on">
+      <label>Username <input id="authUser" name="username" autocomplete="username" maxlength="20" required></label>
+      <label>Password <input id="authPass" name="password" type="password" autocomplete="current-password" required></label>
+      <p id="authError" class="error" hidden></p>
+      <button id="authSubmit" class="primary wide" type="submit">Log in</button>
+    </form>
+    <p class="footer-links"><a href="privacy.html">Privacy Policy &amp; Terms</a></p>
+  </section>
+</main>
+
+<!-- ======================================================= HOME ======================================================= -->
+<main id="homeView" class="home view">
+  <section class="card hero">
+    <div>
+      <h2>Ready to stream?</h2>
+      <p class="hint">Open the studio, then invite an online friend. Or press <b>Invite</b> next to a friend below.</p>
+    </div>
+    <button id="openStudioBtn" class="primary">🎬 Open my studio</button>
+  </section>
+
+  <section class="card">
+    <h2>Friends</h2>
+    <form id="addFriendForm" class="row">
+      <input id="addFriendName" placeholder="Add a friend by username" maxlength="20" autocomplete="off">
+      <button type="submit">Add friend</button>
+    </form>
+    <ul id="friendList" class="friends"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Use this device as a camera</h2>
+    <p class="hint">Want your phone's selfie camera in the stream? Log in on the phone with the same account. When your computer's studio presses <b>“Add my phone camera”</b>, the phone asks you to join.</p>
+  </section>
+</main>
+
+<!-- ======================================================= STUDIO ======================================================= -->
+<main id="studioView" class="layout view">
+  <section class="stage">
+    <div class="screen">
+      <canvas id="program" class="host-only"></canvas>
+      <video id="guestMain" class="guest-only" autoplay playsinline muted></video>
+      <video id="guestPip" class="guest-only pip" autoplay playsinline muted hidden></video>
+      <div id="guestEmpty" class="guest-only empty"></div>
+    </div>
+    <div id="stats" class="stats host-only">Preview · not live</div>
+    <p id="guestConn" class="conn guest-only">Connecting…</p>
+    <p class="hint host-only web-only">Tip: keep this window open while you play (a second monitor is ideal). A minimised browser may pause the video – the Windows app doesn't have this problem.</p>
+  </section>
+
+  <aside class="panel">
+    <!-- party (host) -->
+    <section class="card host-only">
+      <h2>1 · Who's in</h2>
+      <div class="row">
+        <select id="inviteSelect"><option value="">No friends online</option></select>
+        <button id="inviteBtn" class="primary">Invite</button>
+      </div>
+      <div class="row"><button id="phoneCamBtn" class="ghost wide">📱 Add my phone camera</button></div>
+      <ul id="peerList" class="peers"></ul>
+    </section>
+
+    <!-- party (guest) -->
+    <section class="card guest-only">
+      <h2 id="guestTitle">In the studio</h2>
+      <p class="hint" id="guestHint"></p>
+      <div class="row not-phonecam"><button id="guestPhoneCamBtn" class="ghost wide">📱 Add my phone camera</button></div>
+    </section>
+
+    <!-- sources (both) -->
+    <section class="card">
+      <h2><span class="host-only">2 · </span>My sources</h2>
+
+      <div class="src not-phonecam">
+        <div class="src-head"><strong>🎮 Game screen</strong><span class="state" id="screenState">off</span></div>
+        <div class="screen-only">
+          <div class="row"><button id="screenBtn" class="wide">Share game screen</button><button id="screenStop" class="ghost">Stop</button></div>
+          <p class="hint web-only">Windows: pick <b>Entire screen</b> and tick <b>Share system audio</b> to capture the game sound. Sharing just a window has no sound.</p>
+          <p class="hint desktop-only">Pick your screen or the game window. Game sound is captured automatically when “Include game sound” is on.</p>
+        </div>
+        <p class="hint no-screen-msg">Phones can't send their game screen in this version – use this device for your camera and mic, and play/share the game from a computer.</p>
+      </div>
+
+      <div class="src">
+        <div class="src-head"><strong>📷 Camera</strong><span class="state" id="camState">off</span></div>
+        <div class="row"><select id="camSelect"><option value="">Auto (front / selfie)</option></select><button id="flipBtn" title="Switch between front and back camera">⟲ Flip</button></div>
+        <div class="row"><button id="camBtn" class="wide">Turn camera on</button><button id="camStop" class="ghost">Off</button></div>
+      </div>
+
+      <div class="src not-phonecam">
+        <div class="src-head"><strong>🎙️ Microphone</strong><span class="state" id="micState">off</span></div>
+        <div class="row"><select id="micSelect"><option value="">Default microphone</option></select></div>
+        <label class="check"><input type="checkbox" id="noiseSup" checked> Noise suppression</label>
+        <div class="row"><button id="micBtn" class="wide">Turn mic on</button><button id="micStop" class="ghost">Off</button></div>
+      </div>
+    </section>
+
+    <!-- layout (host) -->
+    <section class="card host-only">
+      <h2>3 · Layout</h2>
+      <div class="seg" id="layoutSeg">
+        <button data-layout="side">Side by side</button>
+        <button data-layout="stack">Top / bottom</button>
+        <button data-layout="meBig">Me big</button>
+        <button data-layout="frBig">Friend big</button>
+        <button data-layout="me">Only me</button>
+        <button data-layout="fr">Only friend</button>
+      </div>
+      <div class="grid2">
+        <label>Game fit
+          <select id="fitSel"><option value="cover">Fill (crop edges)</option><option value="contain">Show whole screen</option></select>
+        </label>
+        <label>Cameras
+          <select id="camShape"><option value="circle">Circle</option><option value="rounded">Rounded box</option><option value="off">Hide</option></select>
+        </label>
+        <label>Camera size <input type="range" id="camSize" min="0.15" max="0.45" step="0.01"></label>
+        <label>Smooth skin <input type="range" id="smooth" min="0" max="1" step="0.05"></label>
+        <label>Title overlay <input id="titleText" maxlength="60" placeholder="optional"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="showNames"> Show name tags</label>
+      <label class="check"><input type="checkbox" id="mirrorCam"> Mirror selfie cameras</label>
+    </section>
+
+    <!-- enhancer (host) -->
+    <section class="card host-only">
+      <h2>4 · Image enhancer</h2>
+      <div class="seg" id="presetSeg">
+        <button data-preset="off">Off</button>
+        <button data-preset="auto">Auto</button>
+        <button data-preset="vivid">Vivid</button>
+        <button data-preset="night">Night boost</button>
+        <button data-preset="cinema">Cinematic</button>
+      </div>
+      <div class="sliders">
+        <label>Sharpness <output></output><input type="range" data-fx="sharp" min="0" max="1.5" step="0.05"></label>
+        <label>Brightness <output></output><input type="range" data-fx="bright" min="-0.25" max="0.25" step="0.01"></label>
+        <label>Contrast <output></output><input type="range" data-fx="contrast" min="0.6" max="1.6" step="0.01"></label>
+        <label>Saturation <output></output><input type="range" data-fx="sat" min="0" max="2" step="0.01"></label>
+        <label>Vibrance <output></output><input type="range" data-fx="vib" min="0" max="1" step="0.01"></label>
+        <label>Warmth <output></output><input type="range" data-fx="warmth" min="-1" max="1" step="0.01"></label>
+        <label>Shadow lift <output></output><input type="range" data-fx="shadows" min="0" max="1" step="0.01"></label>
+      </div>
+      <label class="check"><input type="checkbox" id="autoLight"> Auto light (brightens dark scenes by itself)</label>
+    </section>
+
+    <!-- audio (host) -->
+    <section class="card host-only">
+      <h2>5 · Audio mixer</h2>
+      <div id="mixer"></div>
+      <label class="check"><input type="checkbox" id="monitorFriend"> Hear my friend's voice here (wear headphones)</label>
+      <p class="hint">Already talking on Discord? Your friend's voice is then inside “My game sound”, so mute “Friend's mic” to avoid it playing twice.</p>
+    </section>
+
+    <!-- go live (host) -->
+    <section class="card host-only">
+      <h2>6 · Go live on YouTube</h2>
+      <div id="ytBox" hidden>
+        <div id="ytOff">
+          <button id="ytConnect" class="yt-btn wide">▶ Sign in with YouTube</button>
+          <p class="hint">Your stream goes to your own channel automatically – no stream key needed.</p>
+        </div>
+        <div id="ytOn" hidden>
+          <div class="yt-ch"><span class="yt-logo">▶</span><div class="who"><small>Going live on</small><b id="ytChannel"></b></div><button id="ytDisconnect" class="ghost sm">Disconnect</button></div>
+          <label>Stream title <input id="ytTitle" maxlength="100" placeholder="Duo gaming live!"></label>
+          <label>Who can watch
+            <select id="ytPrivacy"><option value="public">Public – everyone</option><option value="unlisted">Unlisted – only people with the link</option><option value="private">Private – only you</option></select>
+          </label>
+        </div>
+        <label class="check"><input type="checkbox" id="useKey"> Use a stream key instead</label>
+      </div>
+      <div id="keyBox">
+      <label>Server
+        <select id="rtmpSel">
+          <option value="rtmp://a.rtmp.youtube.com/live2">YouTube (RTMP)</option>
+          <option value="rtmps://a.rtmps.youtube.com:443/live2">YouTube (secure RTMPS)</option>
+          <option value="custom">Custom RTMP server…</option>
+        </select>
+      </label>
+      <input id="rtmpCustom" placeholder="rtmp://server/app" hidden>
+      <label>Stream key</label>
+      <div class="row"><input id="streamKey" type="password" autocomplete="off" spellcheck="false" placeholder="xxxx-xxxx-xxxx-xxxx-xxxx"><button id="showKey" class="ghost">Show</button></div>
+      <label class="check"><input type="checkbox" id="rememberKey"> Remember key on this device</label>
+      <p class="hint">Get your key: YouTube Studio → Create → Go live → Stream → copy “Stream key”.</p>
+      </div>
+      <label>Quality
+        <select id="qualitySel">
+          <option value="720p30">720p · 30 fps (4 Mbps upload)</option>
+          <option value="720p60">720p · 60 fps (6 Mbps upload)</option>
+          <option value="1080p30">1080p · 30 fps (6 Mbps upload)</option>
+          <option value="1080p60">1080p · 60 fps (9 Mbps upload)</option>
+        </select>
+      </label>
+      <div class="row">
+        <button id="liveBtn" class="primary wide">● Go live</button>
+        <button id="stopBtn" class="danger wide" hidden>■ End stream</button>
+      </div>
+      <a id="watchLink" class="watch" href="#" target="_blank" rel="noopener" hidden>Open my live stream on YouTube ↗</a>
+      <div class="row"><button id="recBtn" class="ghost wide">⏺ Record to file</button></div>
+      <p class="hint">The stream shows on YouTube about 10–20 seconds after you start.</p>
+      <pre id="liveLog" class="log" hidden></pre>
+    </section>
+  </aside>
+</main>
+
+<!-- invite popup -->
+<div id="inviteModal" class="modal" hidden>
+  <div class="modal-card">
+    <div class="ring">📞</div>
+    <h2 id="inviteText"></h2>
+    <p class="hint center" id="inviteSub"></p>
+    <div class="row"><button id="inviteDecline" class="ghost wide">Decline</button><button id="inviteAccept" class="primary wide">Join</button></div>
+  </div>
+</div>
+
+<!-- screen picker (Windows app) -->
+<div id="pickerModal" class="modal" hidden>
+  <div class="modal-card wide-card">
+    <h2>Choose what to share</h2>
+    <div id="pickerList" class="picker"></div>
+    <label class="check"><input type="checkbox" id="pickerAudio" checked> Include game sound (system audio)</label>
+    <div class="row"><button id="pickerCancel" class="ghost wide">Cancel</button></div>
+  </div>
+</div>
+
+<div id="mediaBox" aria-hidden="true"></div>
+<div id="toast" class="toast" role="status"></div>
+<script src="app.js"></script>
+</body>
+</html>
