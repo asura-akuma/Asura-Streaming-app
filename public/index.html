@@ -277,9 +277,26 @@
       </div>
       <p id="coTargets" class="hint co-targets" hidden></p>
       <a id="watchLink" class="watch" href="#" target="_blank" rel="noopener" hidden>Open my live stream on YouTube ↗</a>
-      <div class="row"><button id="recBtn" class="ghost wide">⏺ Record to file</button></div>
       <p class="hint">The stream shows on YouTube about 10–20 seconds after you start.</p>
       <pre id="liveLog" class="log" hidden></pre>
+    </section>
+
+    <!-- record (host) -->
+    <section class="card host-only">
+      <h2>7 · Record a video <small class="muted">no YouTube needed</small></h2>
+      <p class="hint">Records exactly what the preview shows – every screen, face, name tag, the enhancer and all the sound – like a screen recording. Works on its own or while you're live.</p>
+      <div class="row"><button id="recFolderBtn" class="ghost wide">📁 Choose where to save</button></div>
+      <p id="recWhere" class="hint"></p>
+      <label>Recording quality
+        <select id="recQuality">
+          <option value="high">High – best picture (about 0.7 GB per 10 min at 720p)</option>
+          <option value="normal">Normal (about 0.4 GB per 10 min at 720p)</option>
+          <option value="small">Small files (about 0.2 GB per 10 min at 720p)</option>
+        </select>
+      </label>
+      <div class="row"><button id="recBtn" class="primary wide">⏺ Start recording</button></div>
+      <div id="recStatus" class="rec-status" hidden><span class="dot-rec"></span> REC <b id="recClock">0:00</b> · <span id="recSize">0 MB</span><br><small id="recFileName"></small></div>
+      <ul id="recList" class="rec-list"></ul>
     </section>
   </aside>
 </main>

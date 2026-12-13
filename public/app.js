@@ -515,7 +515,7 @@ function leaveStudio(skipNotify) {
   coStreamers.clear();
   renderCoTargets();
   $('#coStream').checked = false;
-  if (recFile) recFile.rec.stop();
+  stopRecording();
   if (party && !skipNotify) nsend({ type: 'leave', party });
   for (const id of [...peers.keys()]) dropPeer(id);
   closeGuest();
@@ -1696,7 +1696,7 @@ function meters() {
 }
 function everySecond() {
   if (live && live.started) $('#liveTime').textContent = fmtTime(Date.now() - live.started);
-  if (recFile) $('#recTime').textContent = fmtTime(Date.now() - recFile.t0);
+  recTick();
 }
 
 /* ------------------------------------------------------------------ go live */
@@ -1838,31 +1838,199 @@ function setLiveUI(state) {
   if (state === 'starting') $('#stats').textContent = 'Connecting to YouTube…';
 }
 
-function toggleRecord() {
-  if (recFile) { recFile.rec.stop(); return; }
-  if (!window.MediaRecorder) return toast('This device cannot record video.');
-  ac.resume();
+/* ------------------------------------------------------------------ record a video
+   Records the finished picture + mix (what the preview shows) to a file, like a screen recording.
+   Where it goes, best first:
+     1. a folder you choose (computer: Chrome/Edge/Windows app) – written to disk while recording,
+        so long recordings don't fill the memory and a crash still leaves the file;
+     2. the Android app: Documents › Asura Streaming (asks for storage permission once);
+     3. otherwise: kept in memory and downloaded when you stop. */
+const REC_BITS = { high: 3000, normal: 1600, small: 800 }; // × stream kbps → bits per second
+const PHONE_FS = (() => {
+  const c = window.Capacitor;
+  try { return c && c.isNativePlatform && c.isNativePlatform() && c.Plugins && c.Plugins.Filesystem ? c.Plugins.Filesystem : null; } catch { return null; }
+})();
+const CAN_PICK_FOLDER = !!window.showDirectoryPicker && !PHONE_FS;
+let recDir = null; // FileSystemDirectoryHandle
+const recordings = [];
+
+function pickRecMime() {
+  const list = ['video/mp4;codecs=avc1.640028,mp4a.40.2', 'video/mp4;codecs=avc1,mp4a.40.2', 'video/mp4',
+    'video/webm;codecs=h264,opus', 'video/webm;codecs=vp9,opus', 'video/webm;codecs=vp8,opus', 'video/webm'];
+  return list.find((m) => window.MediaRecorder && MediaRecorder.isTypeSupported(m)) || '';
+}
+function fmtSize(n) { return n > 1e9 ? (n / 1e9).toFixed(2) + ' GB' : (n / 1e6).toFixed(1) + ' MB'; }
+
+// the chosen folder is remembered on this device (IndexedDB)
+function idb(mode, fn) {
+  return new Promise((resolve, reject) => {
+    const open = indexedDB.open('asura', 1);
+    open.onupgradeneeded = () => open.result.createObjectStore('kv');
+    open.onerror = () => reject(open.error);
+    open.onsuccess = () => {
+      const tx = open.result.transaction('kv', mode);
+      const req = fn(tx.objectStore('kv'));
+      tx.oncomplete = () => resolve(req && req.result);
+      tx.onerror = () => reject(tx.error);
+    };
+  });
+}
+async function loadRecFolder() {
+  if (!CAN_PICK_FOLDER) return renderRecWhere();
+  try { recDir = (await idb('readonly', (st) => st.get('recDir'))) || null; } catch { recDir = null; }
+  renderRecWhere();
+}
+async function chooseRecFolder() {
+  if (PHONE_FS) {
+    try { await PHONE_FS.requestPermissions(); toast('Recordings are saved in Documents › Asura Streaming.'); } catch { toast('Storage permission was not given.'); }
+    return renderRecWhere();
+  }
+  if (!CAN_PICK_FOLDER) return toast('This browser can\'t pick a folder – recordings go to your Downloads folder when you stop. Chrome or Edge can save straight into a folder.', 8000);
+  try {
+    recDir = await window.showDirectoryPicker({ id: 'asura-recordings', mode: 'readwrite', startIn: 'videos' });
+    await idb('readwrite', (st) => st.put(recDir, 'recDir')).catch(() => {});
+    toast(`Recordings will be saved in “${recDir.name}”.`);
+  } catch (e) {
+    if (e.name !== 'AbortError') toast('Could not use that folder: ' + e.message, 8000);
+  }
+  renderRecWhere();
+}
+function renderRecWhere() {
+  const el = $('#recWhere');
+  if (PHONE_FS) { el.textContent = 'Saving to: Documents › Asura Streaming (on this phone)'; $('#recFolderBtn').textContent = '📁 Allow saving to this phone'; return; }
+  if (recDir) { el.textContent = `Saving to: 📁 ${recDir.name} (written while recording)`; $('#recFolderBtn').textContent = '📁 Change folder'; return; }
+  el.textContent = CAN_PICK_FOLDER
+    ? 'No folder chosen yet – recordings will download to your Downloads folder when you stop. Choose a folder to save straight into it.'
+    : 'Recordings download to your Downloads folder when you stop.';
+}
+
+// One place to put the video bytes, whichever saving method is used.
+async function openRecSink(name, mime) {
+  if (recDir) {
+    let perm = await recDir.queryPermission({ mode: 'readwrite' });
+    if (perm !== 'granted') perm = await recDir.requestPermission({ mode: 'readwrite' });
+    if (perm === 'granted') {
+      const fh = await recDir.getFileHandle(name, { create: true });
+      const w = await fh.createWritable();
+      let chain = Promise.resolve();
+      return {
+        where: `📁 ${recDir.name}`,
+        write: (blob) => { chain = chain.then(() => w.write(blob)); return chain; },
+        close: async () => { await chain; await w.close(); return { open: async () => URL.createObjectURL(await fh.getFile()) }; },
+      };
+    }
+    toast('No permission for the folder – this recording will download when you stop.', 8000);
+  }
+  if (PHONE_FS) {
+    const path = `Asura Streaming/${name}`;
+    const opt = { path, directory: 'DOCUMENTS' };
+    try { await PHONE_FS.requestPermissions(); } catch {}
+    await PHONE_FS.writeFile({ ...opt, data: '', recursive: true });
+    let chain = Promise.resolve();
+    const b64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+    return {
+      where: 'Documents › Asura Streaming',
+      write: (blob) => { chain = chain.then(async () => PHONE_FS.appendFile({ ...opt, data: await b64(blob) })); return chain; },
+      close: async () => { await chain; return null; },
+    };
+  }
   const chunks = [];
-  const rec = new MediaRecorder(outputStream(), { mimeType: pickMime(), videoBitsPerSecond: QUALITY[s.quality].vb * 1500 });
-  rec.ondataavailable = (e) => { if (e.data.size) chunks.push(e.data); };
-  rec.onstop = () => {
-    const blob = new Blob(chunks, { type: rec.mimeType });
-    const a = document.createElement('a');
-    a.href = URL.createObjectURL(blob);
-    a.download = `asura-stream-${new Date().toISOString().slice(0, 19).replace(/[:T]/g, '-')}.${rec.mimeType.includes('mp4') ? 'mp4' : 'webm'}`;
-    a.click();
-    setTimeout(() => URL.revokeObjectURL(a.href), 60000);
+  return {
+    where: 'Downloads',
+    write: (blob) => { chunks.push(blob); return Promise.resolve(); },
+    close: async () => {
+      const url = URL.createObjectURL(new Blob(chunks, { type: mime }));
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = name;
+      a.click();
+      return { open: async () => url };
+    },
+  };
+}
+
+async function toggleRecord() {
+  if (recFile) return stopRecording();
+  if (!window.MediaRecorder) return toast('This device cannot record video.');
+  await ac.resume();
+  const mime = pickRecMime();
+  const ext = mime.includes('mp4') ? 'mp4' : 'webm';
+  const name = `Asura ${new Date().toISOString().slice(0, 19).replace('T', ' ').replace(/:/g, '-')}.${ext}`;
+  let sink, rec;
+  try {
+    sink = await openRecSink(name, mime);
+    rec = new MediaRecorder(outputStream(), {
+      mimeType: mime, audioBitsPerSecond: 192000,
+      videoBitsPerSecond: QUALITY[s.quality].vb * (REC_BITS[$('#recQuality').value] || REC_BITS.normal),
+      videoKeyFrameIntervalDuration: 2000, // MP4 is only handed over in pieces at keyframes: without this it all sits in memory until Stop
+    });
+  } catch (e) {
+    return toast('Could not start recording: ' + e.message, 8000);
+  }
+  const r = (recFile = { rec, sink, name, t0: Date.now(), size: 0, failed: false });
+  rec.ondataavailable = (e) => {
+    if (!e.data.size) return;
+    r.size += e.data.size;
+    sink.write(e.data).catch((err) => {
+      if (r.failed) return;
+      r.failed = true;
+      toast('Saving stopped: ' + err.message + ' (disk full?)', 10000);
+      stopRecording();
+    });
+  };
+  rec.onstop = async () => {
+    const dur = Date.now() - r.t0;
     recFile = null;
-    $('#recPill').hidden = true;
-    $('#recBtn').textContent = '⏺ Record to file';
-    $('#qualitySel').disabled = !!live;
+    setRecUI(false);
+    let saved = null;
+    try { saved = await sink.close(); } catch (e) { toast('Could not finish the file: ' + e.message, 10000); }
+    recordings.unshift({ name, size: r.size, dur, where: sink.where, saved });
+    renderRecList();
+    toast(`Recording saved (${fmtTime(dur)}, ${fmtSize(r.size)}) → ${sink.where}`, 7000);
   };
   rec.start(1000);
-  recFile = { rec, t0: Date.now() };
-  $('#recPill').hidden = false;
-  $('#recTime').textContent = '0:00';
-  $('#recBtn').textContent = '■ Stop recording & save';
-  $('#qualitySel').disabled = true;
+  setRecUI(true);
+  if (s.demo) toast('“Show example” is on, so the sample games and faces are being recorded too. Untick it for a real recording.', 8000);
+  $('#recFileName').textContent = `${name} → ${sink.where}`;
+}
+function stopRecording() {
+  if (recFile && recFile.rec.state !== 'inactive') recFile.rec.stop();
+}
+function setRecUI(on) {
+  $('#recPill').hidden = !on;
+  $('#recStatus').hidden = !on;
+  $('#recTime').textContent = $('#recClock').textContent = '0:00';
+  $('#recSize').textContent = '0 MB';
+  $('#recBtn').textContent = on ? '■ Stop recording & save' : '⏺ Start recording';
+  $('#recBtn').classList.toggle('danger', on);
+  $('#recBtn').classList.toggle('primary', !on);
+  $('#recQuality').disabled = $('#recFolderBtn').disabled = on;
+  $('#qualitySel').disabled = on || !!live;
+}
+function recTick() {
+  if (!recFile) return;
+  const t = fmtTime(Date.now() - recFile.t0);
+  $('#recTime').textContent = $('#recClock').textContent = t;
+  $('#recSize').textContent = fmtSize(recFile.size);
+}
+function renderRecList() {
+  const ul = $('#recList');
+  ul.innerHTML = '';
+  for (const r of recordings) {
+    const li = document.createElement('li');
+    li.innerHTML = '<span></span><small></small>';
+    li.querySelector('span').textContent = '🎞 ' + r.name;
+    li.querySelector('span').title = `${r.name} – ${r.where}`;
+    li.querySelector('small').textContent = `${fmtTime(r.dur)} · ${fmtSize(r.size)}`;
+    if (r.saved && r.saved.open) {
+      const b = document.createElement('button');
+      b.className = 'ghost sm';
+      b.textContent = '▶ Watch';
+      b.onclick = async () => { const url = await r.saved.open(); window.open(url, '_blank'); };
+      li.appendChild(b);
+    }
+    ul.appendChild(li);
+  }
 }
 
 function setQuality(q) {
@@ -2187,6 +2355,8 @@ function bindHostUI() {
   $('#liveBtn').onclick = goLive;
   $('#stopBtn').onclick = stopLive;
   $('#recBtn').onclick = toggleRecord;
+  $('#recFolderBtn').onclick = chooseRecFolder;
+  loadRecFolder();
 }
 
 let hostReady = false;
