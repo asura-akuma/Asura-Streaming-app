@@ -1,20 +1,29 @@
-# One-click hosting on Render.com: New → Blueprint → pick this repository.
+# One-click hosting on Render.com: New → Blueprint → pick this repository → Apply.
+#
+# FREE setup (this file): Render free plan + free Turso database for accounts and friends.
+#   - When Render asks for the values below, paste them (see README "Free hosting").
+#   - Keep it awake for free: an UptimeRobot monitor on https://<your-app>.onrender.com/healthz every 5 minutes.
+#
+# Paid instead ($7/month, never sleeps, more power): change `plan: free` to `plan: starter`.
+# You can keep using Turso, or remove the two TURSO lines and add a disk:
+#     disk: { name: data, mountPath: /data, sizeGB: 1 }
 services:
   - type: web
     name: asura-streaming
     runtime: docker
-    plan: starter # $7/month, keeps accounts on a disk and never sleeps. "free" also works for testing (accounts reset on redeploy, sleeps when idle).
+    plan: free
+    region: singapore # pick the region nearest your users: singapore, frankfurt, oregon, ohio, virginia
     healthCheckPath: /healthz
     envVars:
-      - key: METERED_DOMAIN # TURN relay so friends on different networks always connect (free tier at metered.ca)
+      - key: TURSO_DATABASE_URL # from Turso: libsql://<name>-<account>.turso.io
+        sync: false
+      - key: TURSO_AUTH_TOKEN # from Turso: "Create token"
+        sync: false
+      - key: METERED_DOMAIN # optional TURN relay so friends on any network connect (free at metered.ca)
         sync: false
       - key: METERED_API_KEY
         sync: false
-      - key: GOOGLE_CLIENT_ID # "Sign in with YouTube" (Google Cloud → OAuth client; redirect URI https://<your-app>.onrender.com/api/youtube/callback)
+      - key: GOOGLE_CLIENT_ID # optional "Sign in with YouTube" (Google Cloud → OAuth client; redirect URI https://<your-app>.onrender.com/api/youtube/callback)
         sync: false
       - key: GOOGLE_CLIENT_SECRET
         sync: false
-    disk:
-      name: data
-      mountPath: /data
-      sizeGB: 1

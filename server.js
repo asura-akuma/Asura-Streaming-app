@@ -39,10 +39,13 @@ function lanAddresses() {
 const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 
 /* ------------------------------------------------------------------ database */
+// With TURSO_DATABASE_URL set (free hosting without a disk), accounts live in Turso and this
+// server keeps an in-memory copy. Otherwise they live in data/studio.db.
+const cloud = require('./lib/cloud-db').fromEnv();
 fs.mkdirSync(DATA_DIR, { recursive: true });
-const db = new DatabaseSync(path.join(DATA_DIR, 'studio.db'));
-db.exec(`
-  PRAGMA journal_mode = WAL;
+const db = new DatabaseSync(cloud ? ':memory:' : path.join(DATA_DIR, 'studio.db'));
+if (!cloud) db.exec('PRAGMA journal_mode = WAL;');
+const SCHEMA = `
   CREATE TABLE IF NOT EXISTS users (
     id INTEGER PRIMARY KEY, username TEXT NOT NULL UNIQUE COLLATE NOCASE, pass TEXT NOT NULL, created INTEGER NOT NULL);
   CREATE TABLE IF NOT EXISTS sessions (
@@ -53,17 +56,33 @@ db.exec(`
   CREATE TABLE IF NOT EXISTS youtube (
     user_id INTEGER PRIMARY KEY, channel_id TEXT NOT NULL, channel_title TEXT NOT NULL,
     refresh_token TEXT NOT NULL, updated INTEGER NOT NULL);
-`);
+`;
+db.exec(SCHEMA);
+// A statement that changes data: runs here, and is also saved to Turso when that is on.
+// `remote` can give Turso a different form (e.g. with the new user's id filled in).
+function change(sql, remote) {
+  const st = db.prepare(sql);
+  if (!cloud) return st;
+  return {
+    run: (...args) => {
+      const res = st.run(...args);
+      const r = remote ? remote(args, res) : { sql, args };
+      cloud.push(r.sql, r.args);
+      return res;
+    },
+  };
+}
 const q = {
   userByName: db.prepare('SELECT id, username, pass FROM users WHERE username = ?'),
-  insertUser: db.prepare('INSERT INTO users (username, pass, created) VALUES (?, ?, ?)'),
-  insertSession: db.prepare('INSERT INTO sessions (token, user_id, created) VALUES (?, ?, ?)'),
+  insertUser: change('INSERT INTO users (username, pass, created) VALUES (?, ?, ?)',
+    (args, res) => ({ sql: 'INSERT INTO users (id, username, pass, created) VALUES (?, ?, ?, ?)', args: [Number(res.lastInsertRowid), ...args] })),
+  insertSession: change('INSERT INTO sessions (token, user_id, created) VALUES (?, ?, ?)'),
   sessionUser: db.prepare('SELECT u.id, u.username FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?'),
-  deleteSession: db.prepare('DELETE FROM sessions WHERE token = ?'),
+  deleteSession: change('DELETE FROM sessions WHERE token = ?'),
   friendRow: db.prepare('SELECT * FROM friends WHERE a = ? AND b = ?'),
-  insertFriend: db.prepare('INSERT INTO friends (a, b, requester, accepted, created) VALUES (?, ?, ?, 0, ?)'),
-  acceptFriend: db.prepare('UPDATE friends SET accepted = 1 WHERE a = ? AND b = ?'),
-  deleteFriend: db.prepare('DELETE FROM friends WHERE a = ? AND b = ?'),
+  insertFriend: change('INSERT INTO friends (a, b, requester, accepted, created) VALUES (?, ?, ?, 0, ?)'),
+  acceptFriend: change('UPDATE friends SET accepted = 1 WHERE a = ? AND b = ?'),
+  deleteFriend: change('DELETE FROM friends WHERE a = ? AND b = ?'),
   listFriends: db.prepare(`
     SELECT f.requester, f.accepted, u.id, u.username FROM friends f
     JOIN users u ON u.id = CASE WHEN f.a = ? THEN f.b ELSE f.a END
@@ -248,10 +267,10 @@ const GOOGLE_SECRET = process.env.GOOGLE_CLIENT_SECRET || '';
 const youtubeReady = () => !!(GOOGLE_ID && GOOGLE_SECRET);
 const yt = {
   get: db.prepare('SELECT * FROM youtube WHERE user_id = ?'),
-  put: db.prepare(`INSERT INTO youtube (user_id, channel_id, channel_title, refresh_token, updated) VALUES (?, ?, ?, ?, ?)
+  put: change(`INSERT INTO youtube (user_id, channel_id, channel_title, refresh_token, updated) VALUES (?, ?, ?, ?, ?)
     ON CONFLICT(user_id) DO UPDATE SET channel_id = excluded.channel_id, channel_title = excluded.channel_title,
     refresh_token = excluded.refresh_token, updated = excluded.updated`),
-  del: db.prepare('DELETE FROM youtube WHERE user_id = ?'),
+  del: change('DELETE FROM youtube WHERE user_id = ?'),
 };
 const oauthStates = new Map(); // state -> { userId, redirect, exp }
 const publicBase = (req) => (process.env.PUBLIC_URL || `${req.protocol}://${req.get('host')}`).replace(/\/+$/, '');
@@ -654,10 +673,21 @@ function attachWs(server) {
 
 const httpServer = http.createServer(app);
 attachWs(httpServer);
-httpServer.listen(PORT, () => {
-  console.log('\n  Asura Streaming server is running\n');
-  console.log(`  This PC:  http://localhost:${PORT}`);
+(cloud ? cloud.load(db, SCHEMA, ['users', 'sessions', 'friends', 'youtube']) : Promise.resolve()).then(() => {
+  httpServer.listen(PORT, () => {
+    console.log('\n  Asura Streaming server is running\n');
+    console.log(`  This PC:  http://localhost:${PORT}`);
+  });
+}, (e) => {
+  console.error(`\n  ! Could not open the Turso database: ${e.message}\n    Check TURSO_DATABASE_URL and TURSO_AUTH_TOKEN.\n`);
+  process.exit(1);
 });
+// Hosts stop the server with SIGTERM on every update: save any last changes to Turso first.
+for (const sig of ['SIGTERM', 'SIGINT']) {
+  process.once(sig, () => {
+    (cloud ? cloud.drain() : Promise.resolve()).then(() => process.exit(0));
+  });
+}
 
 // Self-signed HTTPS for testing phones on the same Wi-Fi. Hosting providers give you real HTTPS, so it is off there.
 const selfsigned = process.env.NO_HTTPS === '1' ? null : safeRequire('selfsigned');

@@ -56,11 +56,38 @@ Everyone logs in with their own Asura account and connects their own YouTube cha
 
 The server must run on the internet. Your PC can't do this, because your friend can't reach it.
 
-### Option A: Render.com (easiest)
-1. On render.com: **New → Blueprint**, then pick the GitHub repository asura-akuma/Asura-Streaming-app. `render.yaml` sets everything up.
-2. Your address looks like `https://asura-streaming.onrender.com`. The Windows and phone apps in the Releases already point there; if Render gives you a different address, change it in the app (**App → Change server…**) or rebuild with yours.
+### Option A: completely free – Render + Turso + UptimeRobot (about 15 minutes)
+No card needed for any of the three.
 
-The *starter* plan ($7/month) keeps accounts on a disk and never sleeps. The *free* plan works for testing, but it sleeps when idle and loses accounts when it redeploys.
+**Step 1 · Free database (Turso) – keeps accounts and friends forever**
+1. Go to **turso.tech** → **Sign up** → *Continue with GitHub*.
+2. **Create Database** → name `asura` → pick the location nearest your users → **Create**.
+3. On the database page copy the **URL** (looks like `libsql://asura-yourname.turso.io`).
+4. Press **Create Token** (expiration: *Never*, access: *Read & Write*) and copy the token. Keep it secret.
+
+**Step 2 · Free server (Render)**
+1. Go to **render.com** → **Sign up** → *GitHub* (allow access to the Asura-Streaming-app repository).
+2. **New + → Blueprint** → pick **asura-akuma/Asura-Streaming-app** → Render reads `render.yaml`.
+3. It asks for values: paste `TURSO_DATABASE_URL` and `TURSO_AUTH_TOKEN` from step 1. Leave the others empty for now.
+4. **Apply**. The first build takes 5–10 minutes. Open `https://asura-streaming.onrender.com/healthz`; it shows `ok` when it's running. In the **Logs** you see `Database: Turso (… rows loaded)`.
+   If Render gives you a different address (because the name was taken), the apps must be rebuilt with yours.
+
+**Step 3 · Keep it awake (UptimeRobot)**
+Render's free plan sleeps after 15 minutes without visitors (the next visit then waits about a minute).
+1. Go to **uptimerobot.com** → free sign-up.
+2. **Add New Monitor** → type *HTTP(s)* → URL `https://asura-streaming.onrender.com/healthz` → interval **5 minutes** → **Create**.
+
+**What the free plan can and can't do**
+| | Free |
+|---|---|
+| Accounts, friends, invites, the 10-person studio | ✅ (studio video goes directly between users) |
+| Go live from the Windows app or Chrome | ✅ |
+| Android "Share game screen" in the studio | ✅ (re-packed, not re-encoded – light) |
+| Two phones combined by the server ("Stream my phone game" with a friend) | ⚠️ needs real CPU – too slow on free |
+| Streaming hours | ⚠️ about 2–3 GB per streaming hour; Render's free monthly bandwidth runs out after roughly 30–40 hours of streaming |
+| Restarts | Render restarts free servers sometimes: accounts stay (Turso); an open studio closes and must be reopened |
+
+When it gets busy, change `plan: free` to `plan: starter` ($7/month) or `standard` ($25/month for several streams at once) in Render – nothing else changes.
 
 ### Option B: any VPS with Docker
 ```powershell
