@@ -175,6 +175,13 @@ function showRecoveryCode(code) {
   $('#codeText').textContent = code;
   $('#codeModal').hidden = false;
 }
+function clearRecovery() {
+  $('#recoverForm').reset();
+  $('#newCodeForm').reset();
+  $('#recoverForm').hidden = true;
+  $('#recMsg').hidden = true;
+  $('#recMsg').textContent = '';
+}
 function bindRecovery() {
   $('#forgotBtn').onclick = () => {
     $('#recoverForm').hidden = !$('#recoverForm').hidden;
@@ -195,8 +202,6 @@ function bindRecovery() {
       if (!r.token) return say(`Your username is “${r.username}”. To change the password too, type a new one and press the button again.`);
       token = r.token;
       localStorage.setItem('asura.token', token);
-      $('#recoverForm').reset();
-      $('#recoverForm').hidden = true;
       await afterLogin(r.user);
       showRecoveryCode(r.recoveryCode);
       toast('Password changed. Your old recovery code no longer works – save the new one.', 8000);
@@ -265,6 +270,7 @@ async function checkForUpdate() {
 }
 
 async function afterLogin(user) {
+  clearRecovery();
   me = user;
   $('#meName').textContent = user.username;
   setView('home');
@@ -274,14 +280,16 @@ async function afterLogin(user) {
 async function logout(expired) {
   if (ROLE) leaveStudio(true);
   if (!expired) { try { await api('/logout', {}); } catch {} }
+  if (localStorage.getItem('asura.token') === token) localStorage.removeItem('asura.token');
   token = '';
-  localStorage.removeItem('asura.token');
   me = null;
   friends = [];
   const ws = net;
   net = null;
   if (ws) ws.close();
   hideInvite();
+  clearRecovery();
+  $('#authPass').value = '';
   $('#codeModal').hidden = true;
   $('#codeText').textContent = '';
   setView('auth');
@@ -2124,7 +2132,7 @@ async function toggleRecord() {
   rec.ondataavailable = (e) => {
     if (!e.data.size) return;
     r.size += e.data.size;
-    if (fix) r.indexing = r.indexing.then(async () => fix.push(new Uint8Array(await e.data.arrayBuffer()))).catch(() => {});
+    if (fix) r.indexing = r.indexing.then(async () => fix.push(new Uint8Array(await e.data.arrayBuffer()))).catch(() => { r.unindexed = true; });
     sink.write(e.data).catch((err) => {
       if (r.failed) return;
       r.failed = true;
@@ -2138,7 +2146,8 @@ async function toggleRecord() {
     setRecUI(false);
     let saved = null;
     let index = null;
-    try { await r.indexing; index = fix && !r.failed ? fix.finish() : null; } catch (e) { console.warn(e); }
+    try { await r.indexing; index = fix && !r.failed && !r.unindexed ? fix.finish() : null; } catch (e) { console.warn(e); }
+    if (fix && !r.failed && !index) toast('This recording could not be finished properly. Some players stop it early – VLC plays it fully.', 12000);
     try { saved = await sink.close(index); } catch (e) { toast('Could not finish the file: ' + e.message, 10000); }
     recordings.unshift({ name, size: r.size, dur, where: sink.where, saved });
     renderRecList();

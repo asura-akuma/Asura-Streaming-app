@@ -27,7 +27,8 @@ function createMp4Fixer() {
     head.set(str(name), 4);
     return join([head, body]);
   };
-  const u32 = (...values) => {
+  const u32 = (...args) => {
+    const values = args.flat(2); // arrays stay arrays: one argument per frame would overflow on long recordings
     const out = new Uint8Array(values.length * 4);
     const d = view(out);
     values.forEach((v, i) => d.setUint32(i * 4, v >>> 0));
@@ -181,27 +182,27 @@ function createMp4Fixer() {
   function stbl(t, old) {
     const parts = [child(old, 'stsd').all];
     const stts = runs(t.durs);
-    parts.push(box('stts', u32(0, stts.length, ...[].concat(...stts))));
+    parts.push(box('stts', u32(0, stts.length, stts)));
     if (t.cts.some((v) => v !== 0)) {
       const ctts = runs(t.cts);
-      parts.push(box('ctts', u32(0x01000000, ctts.length, ...[].concat(...ctts)))); // version 1: offsets may be negative
+      parts.push(box('ctts', u32(0x01000000, ctts.length, ctts))); // version 1: offsets may be negative
     }
     if (t.sync.some((v) => !v)) {
       const keys = [];
       t.sync.forEach((v, i) => { if (v) keys.push(i + 1); });
-      parts.push(box('stss', u32(0, keys.length), u32(...keys)));
+      parts.push(box('stss', u32(0, keys.length), u32(keys)));
     }
     const stsc = [];
     t.chunks.forEach((c, i) => { if (!i || c.count !== t.chunks[i - 1].count) stsc.push(i + 1, c.count, 1); });
-    parts.push(box('stsc', u32(0, stsc.length / 3), u32(...stsc)));
-    parts.push(box('stsz', u32(0, 0, t.sizes.length), u32(...t.sizes)));
+    parts.push(box('stsc', u32(0, stsc.length / 3), u32(stsc)));
+    parts.push(box('stsz', u32(0, 0, t.sizes.length), u32(t.sizes)));
     const big = t.chunks.some((c) => c.offset > 0xffffffff);
     const offsets = [];
     for (const c of t.chunks) {
       if (big) offsets.push(Math.floor(c.offset / 2 ** 32), c.offset % 2 ** 32);
       else offsets.push(c.offset);
     }
-    parts.push(box(big ? 'co64' : 'stco', u32(0, t.chunks.length), u32(...offsets)));
+    parts.push(box(big ? 'co64' : 'stco', u32(0, t.chunks.length), u32(offsets)));
     return box('stbl', ...parts);
   }
   // writes a duration into a copy of an mvhd / mdhd / tkhd box

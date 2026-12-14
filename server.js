@@ -210,6 +210,7 @@ app.post('/api/recover', wrap(async (req, res) => {
   const id = Number(u.id);
   q.setPassword.run(await hashPassword(password), id);
   q.deleteSessionsOf.run(id);
+  for (const c of [...(online.get(id) || [])]) { send(c.ws, { type: 'auth-failed' }); c.ws.close(); }
   res.json({ username: u.username, token: newSession(id), user: { id, username: u.username }, recoveryCode: newRecoveryCode(id) });
 }));
 
