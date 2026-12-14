@@ -648,7 +648,7 @@ function bindStudioUI() {
   for (const b of $$('#tabBar button')) {
     b.onclick = () => {
       showTab(b.dataset.go);
-      const bar = $('.topbar').offsetHeight, top = $('.panel').getBoundingClientRect().top;
+      const bar = $('.topbar').getBoundingClientRect().bottom, top = $('.panel').getBoundingClientRect().top;
       if (top < bar) scrollBy(0, top - bar - 8); // the new tab starts at its top
     };
   }
