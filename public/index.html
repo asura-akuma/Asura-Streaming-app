@@ -88,8 +88,17 @@
   </section>
 
   <aside class="panel">
+    <!-- phones: one group of settings at a time -->
+    <nav class="tabbar" id="tabBar">
+      <button data-go="people" class="on"><i>👥</i><span class="host-only">Players</span><span class="guest-only">Studio</span></button>
+      <button data-go="sources"><i>📷</i>Sources</button>
+      <button data-go="look" class="host-only"><i>🎨</i>Look</button>
+      <button data-go="audio" class="host-only"><i>🎚️</i>Audio</button>
+      <button data-go="live" class="host-only"><i>🔴</i>Live</button>
+      <button data-go="record" class="host-only"><i>⏺</i>Record</button>
+    </nav>
     <!-- party (host) -->
-    <section class="card host-only">
+    <section class="card host-only" data-tab="people">
       <h2>1 · Who's in · what goes live <small id="peopleCount" class="muted"></small></h2>
       <div class="row">
         <select id="inviteSelect"><option value="">No friends online</option></select>
@@ -106,7 +115,7 @@
     </section>
 
     <!-- phone game streaming (Android app, host) -->
-    <section class="card host-only game-only">
+    <section class="card host-only game-only" data-tab="people">
       <h2>🎮 Stream my phone game</h2>
       <p class="hint">Sends your phone screen (the game), game sound, mic and a floating selfie camera to YouTube. If player 2 sends their phone game too, both games appear in one split screen.</p>
       <p id="friendFeed" class="feed-state">Player 2's game: not connected</p>
@@ -128,7 +137,7 @@
     </section>
 
     <!-- party (guest) -->
-    <section class="card guest-only">
+    <section class="card guest-only" data-tab="people">
       <h2 id="guestTitle">In the studio</h2>
       <p class="hint" id="guestHint"></p>
       <p class="air-state" id="guestAir" hidden></p>
@@ -151,7 +160,7 @@
     </section>
 
     <!-- sources (both) -->
-    <section class="card">
+    <section class="card" data-tab="sources">
       <h2><span class="host-only">2 · </span>My sources</h2>
 
       <div class="src not-phonecam">
@@ -180,7 +189,7 @@
     </section>
 
     <!-- layout (host) -->
-    <section class="card host-only">
+    <section class="card host-only" data-tab="look">
       <h2>3 · Layout</h2>
       <div class="seg" id="layoutSeg">
         <button data-layout="auto" title="1 screen full, 2 side by side, 3–4 in a grid">Side by side / grid</button>
@@ -203,7 +212,7 @@
     </section>
 
     <!-- enhancer (host) -->
-    <section class="card host-only">
+    <section class="card host-only" data-tab="look">
       <h2>4 · Image enhancer</h2>
       <div class="seg" id="presetSeg">
         <button data-preset="off">Off</button>
@@ -225,7 +234,7 @@
     </section>
 
     <!-- audio (host) -->
-    <section class="card host-only">
+    <section class="card host-only" data-tab="audio">
       <h2>5 · Audio mixer</h2>
       <div id="mixer"></div>
       <label class="check"><input type="checkbox" id="monitorFriend"> Hear my friends' voices here (wear headphones)</label>
@@ -233,7 +242,7 @@
     </section>
 
     <!-- go live (host) -->
-    <section class="card host-only">
+    <section class="card host-only" data-tab="live">
       <h2>6 · Go live on YouTube</h2>
       <div id="ytBox" hidden>
         <div id="ytOff">
@@ -282,7 +291,7 @@
     </section>
 
     <!-- record (host) -->
-    <section class="card host-only">
+    <section class="card host-only" data-tab="record">
       <h2>7 · Record a video <small class="muted">no YouTube needed</small></h2>
       <p class="hint">Records exactly what the preview shows – every screen, face, name tag, the enhancer and all the sound – like a screen recording. Works on its own or while you're live.</p>
       <div class="row"><button id="recFolderBtn" class="ghost wide">📁 Choose where to save</button></div>
@@ -323,6 +332,7 @@
 
 <div id="mediaBox" aria-hidden="true"></div>
 <div id="toast" class="toast" role="status"></div>
+<script src="mp4fix.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

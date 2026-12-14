@@ -466,6 +466,7 @@ function enterStudio(role, j) {
   b.toggle('is-guest', role === 'guest');
   b.toggle('is-phonecam', IS_PHONE_CAM);
   setView('studio');
+  showTab('people');
   loadYouTube();
   if (role === 'host') {
     initHostOnce();
@@ -532,7 +533,19 @@ function leaveStudio(skipNotify) {
   document.body.classList.remove('is-host', 'is-guest', 'is-phonecam');
   setView(me ? 'home' : 'auth');
 }
+// Phones show one group of studio settings at a time (the tab bar is hidden on bigger screens).
+function showTab(name) {
+  for (const b of $$('#tabBar button')) b.classList.toggle('on', b.dataset.go === name);
+  for (const c of $$('.panel > .card')) c.classList.toggle('tab-on', c.dataset.tab === name);
+}
 function bindStudioUI() {
+  for (const b of $$('#tabBar button')) {
+    b.onclick = () => {
+      showTab(b.dataset.go);
+      const bar = $('.topbar').offsetHeight, top = $('.panel').getBoundingClientRect().top;
+      if (top < bar) scrollBy(0, top - bar - 8); // the new tab starts at its top
+    };
+  }
   $('#leaveBtn').onclick = () => {
     if (live && !confirm('You are live. End the stream and leave the studio?')) return;
     leaveStudio();
@@ -1913,10 +1926,19 @@ async function openRecSink(name, mime) {
       const fh = await recDir.getFileHandle(name, { create: true });
       const w = await fh.createWritable();
       let chain = Promise.resolve();
+      let size = 0;
       return {
         where: `📁 ${recDir.name}`,
-        write: (blob) => { chain = chain.then(() => w.write(blob)); return chain; },
-        close: async () => { await chain; await w.close(); return { open: async () => URL.createObjectURL(await fh.getFile()) }; },
+        write: (blob) => { size += blob.size; chain = chain.then(() => w.write(blob)); return chain; },
+        close: async (index) => {
+          await chain;
+          if (index) {
+            await w.write({ type: 'write', position: size, data: index.tail });
+            for (const p of index.patches) await w.write({ type: 'write', position: p.offset, data: p.bytes });
+          }
+          await w.close();
+          return { open: async () => URL.createObjectURL(await fh.getFile()) };
+        },
       };
     }
     toast('No permission for the folder – this recording will download when you stop.', 8000);
@@ -1931,15 +1953,38 @@ async function openRecSink(name, mime) {
     return {
       where: 'Documents › Asura Streaming',
       write: (blob) => { chain = chain.then(async () => PHONE_FS.appendFile({ ...opt, data: await b64(blob) })); return chain; },
-      close: async () => { await chain; return null; },
+      close: async (index) => {
+        await chain;
+        if (!index) return null;
+        try {
+          const { uri } = await PHONE_FS.getUri(opt);
+          await GC.patchRecording({
+            uri,
+            tail: await b64(new Blob([index.tail])),
+            offsets: index.patches.map((p) => p.offset),
+          });
+        } catch (e) {
+          console.warn('Could not finalise the recording', e);
+          toast('Update the Android app: this version saves videos that some players stop after a second. VLC plays them fully.', 12000);
+        }
+        return null;
+      },
     };
   }
   const chunks = [];
   return {
     where: 'Downloads',
     write: (blob) => { chunks.push(blob); return Promise.resolve(); },
-    close: async () => {
-      const url = URL.createObjectURL(new Blob(chunks, { type: mime }));
+    close: async (index) => {
+      let parts = chunks;
+      if (index) {
+        const all = new Blob(chunks);
+        parts = [];
+        let at = 0;
+        for (const p of index.patches) { parts.push(all.slice(at, p.offset), p.bytes); at = p.offset + p.bytes.length; }
+        parts.push(all.slice(at), index.tail);
+      }
+      const url = URL.createObjectURL(new Blob(parts, { type: mime }));
       const a = document.createElement('a');
       a.href = url;
       a.download = name;
@@ -1967,10 +2012,13 @@ async function toggleRecord() {
   } catch (e) {
     return toast('Could not start recording: ' + e.message, 8000);
   }
-  const r = (recFile = { rec, sink, name, t0: Date.now(), size: 0, failed: false });
+  const fix = ext === 'mp4' ? createMp4Fixer() : null; // makes the saved file play in every player (mp4fix.js)
+  const r = (recFile = { rec, sink, name, t0: Date.now(), size: 0, failed: false, indexing: Promise.resolve() });
+  rec.onerror = (e) => toast('The recorder stopped with an error: ' + ((e.error && e.error.message) || 'unknown') + '. Try a lower quality.', 10000);
   rec.ondataavailable = (e) => {
     if (!e.data.size) return;
     r.size += e.data.size;
+    if (fix) r.indexing = r.indexing.then(async () => fix.push(new Uint8Array(await e.data.arrayBuffer()))).catch(() => {});
     sink.write(e.data).catch((err) => {
       if (r.failed) return;
       r.failed = true;
@@ -1983,7 +2031,9 @@ async function toggleRecord() {
     recFile = null;
     setRecUI(false);
     let saved = null;
-    try { saved = await sink.close(); } catch (e) { toast('Could not finish the file: ' + e.message, 10000); }
+    let index = null;
+    try { await r.indexing; index = fix && !r.failed ? fix.finish() : null; } catch (e) { console.warn(e); }
+    try { saved = await sink.close(index); } catch (e) { toast('Could not finish the file: ' + e.message, 10000); }
     recordings.unshift({ name, size: r.size, dur, where: sink.where, saved });
     renderRecList();
     toast(`Recording saved (${fmtTime(dur)}, ${fmtSize(r.size)}) → ${sink.where}`, 7000);

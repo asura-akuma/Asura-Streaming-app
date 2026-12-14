@@ -35,6 +35,7 @@ body:not(.phone-screen) .phone-only { display: none !important; }
 @keyframes blink { 50% { opacity: .2; } }
 
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 18px; padding: 18px; align-items: start; }
+.tabbar { display: none; }
 .stage { position: sticky; top: 70px; }
 .screen { position: relative; aspect-ratio: 16 / 9; background: #000; border-radius: 14px; overflow: hidden; border: 1px solid var(--line); }
 .screen canvas, .screen video { width: 100%; height: 100%; display: block; object-fit: contain; background: #000; }
@@ -115,7 +116,7 @@ output { color: var(--text); font-variant-numeric: tabular-nums; font-size: 12px
 .toast.show { opacity: 1; transform: translate(-50%, 0); }
 
 @media (max-width: 960px) {
-  .layout { grid-template-columns: 1fr; padding: 12px; }
+  .layout { grid-template-columns: minmax(0, 1fr); padding: 12px; }
   .stage { position: static; }
 }
 .is-guest .layout { max-width: 1100px; margin: 0 auto; }
@@ -219,3 +220,19 @@ body:not(.has-gc) .game-only { display: none !important; }
 .footer-links { text-align: center; margin-top: 14px; font-size: 12px; }
 .footer-links a { color: var(--muted); }
 .picker span { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+/* ---------- phones: tabs along the bottom instead of one long page ---------- */
+@media (max-width: 700px) {
+  .tabbar { display: flex; position: fixed; left: 0; right: 0; bottom: 0; z-index: 25; background: #0d1017; border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+  .tabbar button { flex: 1; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 1px; padding: 6px 0; border: 0; background: transparent; color: var(--muted); font-size: 11px; }
+  .tabbar button i { font-style: normal; font-size: 18px; line-height: 1.2; }
+  .tabbar button.on { background: #232a3a; color: var(--text); font-weight: 700; }
+  .view-studio .layout { padding-bottom: 80px; }
+  .view-studio .panel > .card:not(.tab-on) { display: none !important; }
+  .view-studio .mini-preview { bottom: 74px; }
+  .view-studio .toast { bottom: 80px; width: max-content; }
+  .view-studio .topbar { gap: 8px; padding: 10px 12px; }
+  .view-studio .brand { font-size: 0; }
+  .view-studio .badge { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+  .view-studio .rec-pill, .view-studio .live-pill { white-space: nowrap; }
+}

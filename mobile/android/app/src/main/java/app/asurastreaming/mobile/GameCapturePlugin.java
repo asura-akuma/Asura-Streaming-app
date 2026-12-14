@@ -8,10 +8,12 @@ import android.media.projection.MediaProjectionManager;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.Settings;
+import android.util.Base64;
 
 import androidx.activity.result.ActivityResult;
 import androidx.core.content.ContextCompat;
 
+import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
 import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
@@ -24,6 +26,8 @@ import com.getcapacitor.annotation.PermissionCallback;
 
 import org.json.JSONObject;
 
+import java.io.File;
+import java.io.RandomAccessFile;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -33,6 +37,7 @@ import java.util.List;
  *   openOverlaySettings()    opens "Display over other apps" for the camera bubble
  *   start({ wsUrl, start, height, fps, videoBitrate, gameAudio, mic, cameraBubble, gameVolume, micVolume })
  *   stop()
+ *   patchRecording({ uri, offsets, tail })  finishes a saved MP4 so every player can play it (see public/mp4fix.js)
  *   events: state {state: connecting|standby|live|ended|stopped|error, message}, status, local, notice
  */
 @CapacitorPlugin(
@@ -125,6 +130,31 @@ public class GameCapturePlugin extends Plugin {
             call.resolve(r);
         } catch (Exception e) {
             call.reject("Could not start: " + e.getMessage());
+        }
+    }
+
+    @PluginMethod
+    public void patchRecording(PluginCall call) {
+        try {
+            File file = new File(Uri.parse(call.getString("uri")).getPath()).getCanonicalFile();
+            // only our own recordings may be changed
+            if (!file.getName().endsWith(".mp4") || !"Asura Streaming".equals(file.getParentFile().getName())) {
+                call.reject("Not a recording.");
+                return;
+            }
+            byte[] tail = Base64.decode(call.getString("tail"), Base64.DEFAULT);
+            JSArray offsets = call.getArray("offsets");
+            try (RandomAccessFile f = new RandomAccessFile(file, "rw")) {
+                f.seek(f.length());
+                f.write(tail); // the new index first, then hide the old headers
+                for (int i = 0; i < offsets.length(); i++) {
+                    f.seek(offsets.getLong(i));
+                    f.write(new byte[] { 'f', 'r', 'e', 'e' });
+                }
+            }
+            call.resolve();
+        } catch (Exception e) {
+            call.reject("Could not finish the recording: " + e.getMessage());
         }
     }
 
