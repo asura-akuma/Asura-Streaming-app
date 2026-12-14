@@ -34,6 +34,11 @@ body:not(.phone-screen) .phone-only { display: none !important; }
 .blink { width: 8px; height: 8px; border-radius: 50%; background: #fff; animation: blink 1s infinite; }
 @keyframes blink { 50% { opacity: .2; } }
 
+#authForm input.wrong { border-color: var(--accent); }
+.linklike { background: none; border: 0; padding: 0; color: #7fb0ff; text-decoration: underline; }
+.linklike:hover { background: none; }
+.code-box { font: 700 19px/1.4 ui-monospace, Consolas, monospace; letter-spacing: .04em; text-align: center; background: #0e121a; border: 1px solid var(--line); border-radius: 10px; padding: 12px 6px; margin-top: 8px; user-select: all; }
+.update-banner { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; justify-content: center; background: #123524; color: #b9f5d2; padding: 10px 14px; font-size: 13px; }
 .layout { display: grid; grid-template-columns: minmax(0, 1fr) 390px; gap: 18px; padding: 18px; align-items: start; }
 .tabbar { display: none; }
 .stage { position: sticky; top: 70px; }

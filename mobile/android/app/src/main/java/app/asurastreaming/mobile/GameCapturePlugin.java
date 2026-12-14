@@ -33,7 +33,7 @@ import java.util.List;
 
 /**
  * JavaScript bridge for phone game streaming: window.Capacitor.Plugins.GameCapture
- *   isSupported()            -> { supported, gameAudio, overlay, running }
+ *   isSupported()            -> { supported, gameAudio, overlay, running, version }
  *   openOverlaySettings()    opens "Display over other apps" for the camera bubble
  *   start({ wsUrl, start, height, fps, videoBitrate, gameAudio, mic, cameraBubble, gameVolume, micVolume })
  *   stop()
@@ -68,6 +68,9 @@ public class GameCapturePlugin extends Plugin {
         r.put("gameAudio", Build.VERSION.SDK_INT >= 29);
         r.put("overlay", overlayAllowed());
         r.put("running", CaptureService.running != null);
+        try {
+            r.put("version", getContext().getPackageManager().getPackageInfo(getContext().getPackageName(), 0).versionName);
+        } catch (Exception ignored) {}
         call.resolve(r);
     }
 

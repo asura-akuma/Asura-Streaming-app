@@ -14,6 +14,11 @@
   Camera, mic and screen sharing need a secure (https://) address. Open the app through your server's https address.
 </div>
 <div id="offlineBanner" class="banner" hidden>Reconnecting to the server…</div>
+<div id="updateBanner" class="update-banner" hidden>
+  <span id="updateText"></span>
+  <button id="updateGet" class="primary sm">⬇ Download update</button>
+  <button id="updateLater" class="ghost sm">Later</button>
+</div>
 
 <header class="topbar">
   <div class="brand"><img src="icon.svg" alt="" class="logo">Asura Streaming</div>
@@ -38,6 +43,14 @@
       <p id="authError" class="error" hidden></p>
       <button id="authSubmit" class="primary wide" type="submit">Log in</button>
     </form>
+    <p class="footer-links"><button id="forgotBtn" type="button" class="linklike">Forgot username or password?</button></p>
+    <form id="recoverForm" hidden>
+      <label>Recovery code <input id="recCode" type="text" placeholder="XXXX-XXXX-XXXX-XXXX" autocomplete="off" spellcheck="false" maxlength="30" required></label>
+      <label>New password <input id="recPass" type="password" autocomplete="new-password" placeholder="leave empty to only see your username"></label>
+      <p id="recMsg" class="hint" hidden></p>
+      <button id="recSubmit" class="primary wide" type="submit">Recover my account</button>
+      <p class="hint">You got the recovery code when you created your account, or the first time you logged in after this update.</p>
+    </form>
     <p class="footer-links"><a href="privacy.html">Privacy Policy &amp; Terms</a></p>
   </section>
 </main>
@@ -59,6 +72,15 @@
       <button type="submit">Add friend</button>
     </form>
     <ul id="friendList" class="friends"></ul>
+  </section>
+
+  <section class="card">
+    <h2>Account recovery</h2>
+    <p class="hint">A recovery code gets you back in if you forget your username or password. Lost yours? Make a new one – the old one stops working.</p>
+    <form id="newCodeForm" class="row">
+      <input id="newCodePass" type="password" placeholder="Your password" autocomplete="current-password" required>
+      <button type="submit">New recovery code</button>
+    </form>
   </section>
 
   <section class="card">
@@ -309,6 +331,17 @@
     </section>
   </aside>
 </main>
+
+<!-- recovery code, shown once -->
+<div id="codeModal" class="modal" hidden>
+  <div class="modal-card">
+    <h2>Save your recovery code</h2>
+    <p class="hint center">It is the only way back in if you forget your password. Take a screenshot or write it down. It is not shown again.</p>
+    <p class="hint center">Username: <b id="codeUser"></b></p>
+    <div id="codeText" class="code-box"></div>
+    <div class="row"><button id="codeCopy" class="ghost wide">Copy</button><button id="codeDone" class="primary wide">I saved it</button></div>
+  </div>
+</div>
 
 <!-- invite popup -->
 <div id="inviteModal" class="modal" hidden>

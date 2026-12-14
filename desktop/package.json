@@ -1,7 +1,7 @@
 {
   "name": "asura-streaming-desktop",
   "productName": "Asura Streaming",
-  "version": "1.0.0",
+  "version": "1.4.0",
   "description": "Asura Streaming for Windows – stream with a friend to YouTube.",
   "author": "Asura Streaming",
   "main": "main.js",

@@ -122,7 +122,7 @@ async function api(path, body) {
   }
   const j = await r.json().catch(() => ({}));
   if (r.status === 401 && token && path !== '/login' && path !== '/signup') logout(true);
-  if (!r.ok) throw new Error(j.error || 'Something went wrong.');
+  if (!r.ok) throw Object.assign(new Error(j.error || 'Something went wrong.'), { field: j.field });
   return j;
 }
 async function loadConfig() {
@@ -132,7 +132,11 @@ async function loadConfig() {
 /* ------------------------------------------------------------------ login */
 let authMode = 'login';
 function bindAuth() {
+  const boxes = { username: $('#authUser'), password: $('#authPass') };
+  const clearWrong = () => Object.values(boxes).forEach((el) => el.classList.remove('wrong'));
+  Object.values(boxes).forEach((el) => el.addEventListener('input', () => el.classList.remove('wrong')));
   const setMode = (mode) => {
+    clearWrong();
     authMode = mode;
     $('#tabLogin').classList.toggle('on', mode === 'login');
     $('#tabSignup').classList.toggle('on', mode === 'signup');
@@ -146,20 +150,120 @@ function bindAuth() {
     e.preventDefault();
     const btn = $('#authSubmit');
     btn.disabled = true;
+    $('#authError').hidden = true;
+    clearWrong();
     try {
       const r = await api('/' + authMode, { username: $('#authUser').value.trim(), password: $('#authPass').value });
       token = r.token;
       localStorage.setItem('asura.token', token);
       $('#authPass').value = '';
       await afterLogin(r.user);
+      showRecoveryCode(r.recoveryCode);
     } catch (err) {
       $('#authError').textContent = err.message;
       $('#authError').hidden = false;
+      const box = boxes[err.field];
+      if (box) { box.classList.add('wrong'); box.focus(); box.select(); }
     } finally {
       btn.disabled = false;
     }
   };
 }
+function showRecoveryCode(code) {
+  if (!code) return;
+  $('#codeUser').textContent = me ? me.username : '';
+  $('#codeText').textContent = code;
+  $('#codeModal').hidden = false;
+}
+function bindRecovery() {
+  $('#forgotBtn').onclick = () => {
+    $('#recoverForm').hidden = !$('#recoverForm').hidden;
+    $('#recMsg').hidden = true;
+  };
+  const say = (text, bad) => {
+    const el = $('#recMsg');
+    el.textContent = text;
+    el.className = bad ? 'error' : 'hint';
+    el.hidden = false;
+  };
+  $('#recoverForm').onsubmit = async (e) => {
+    e.preventDefault();
+    $('#recSubmit').disabled = true;
+    try {
+      const r = await api('/recover', { code: $('#recCode').value, password: $('#recPass').value });
+      $('#authUser').value = r.username;
+      if (!r.token) return say(`Your username is “${r.username}”. To change the password too, type a new one and press the button again.`);
+      token = r.token;
+      localStorage.setItem('asura.token', token);
+      $('#recoverForm').reset();
+      $('#recoverForm').hidden = true;
+      await afterLogin(r.user);
+      showRecoveryCode(r.recoveryCode);
+      toast('Password changed. Your old recovery code no longer works – save the new one.', 8000);
+    } catch (err) {
+      say(err.message, true);
+    } finally {
+      $('#recSubmit').disabled = false;
+    }
+  };
+  $('#newCodeForm').onsubmit = async (e) => {
+    e.preventDefault();
+    try {
+      const r = await api('/recovery-code', { password: $('#newCodePass').value });
+      $('#newCodePass').value = '';
+      showRecoveryCode(r.recoveryCode);
+    } catch (err) {
+      toast(err.message);
+    }
+  };
+  $('#codeCopy').onclick = async () => {
+    try { await navigator.clipboard.writeText($('#codeText').textContent); toast('Copied.'); }
+    catch { toast('Could not copy – take a screenshot instead.'); }
+  };
+  $('#codeDone').onclick = () => { $('#codeModal').hidden = true; $('#codeText').textContent = ''; };
+}
+
+/* ------------------------------------------------------------------ app updates
+   The installed Windows / Android app shows a notice when a newer release is on GitHub.
+   To release: raise the version in mobile/android/app/build.gradle and desktop/package.json, build both,
+   and publish a GitHub release tagged v<version> with the .apk and .exe attached. */
+const RELEASES_API = 'https://api.github.com/repos/asura-akuma/Asura-Streaming-app/releases/latest';
+const FIRST_VERSIONED = '1.4.0'; // releases before this one don't say which version they are
+function newerVersion(a, b) {
+  const x = String(a).split('.').map(Number), y = String(b).split('.').map(Number);
+  for (let i = 0; i < 3; i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+async function installedVersion() {
+  if (NATIVE) return (await NATIVE.info()).version;
+  // Android apps built before this have no version to give: they count as 1.0
+  if (PHONE_SCREEN) return (await window.Capacitor.Plugins.GameCapture.isSupported()).version || '1.0';
+  return null; // a browser always has the newest page
+}
+let updateLink = '', updateSkipped = '';
+async function checkForUpdate() {
+  try {
+    const mine = await installedVersion();
+    if (!mine) return;
+    const r = await fetch(RELEASES_API, { headers: { accept: 'application/vnd.github+json' } });
+    if (!r.ok) return;
+    const release = await r.json();
+    const latest = String(release.tag_name || '').replace(/^v/, '');
+    const file = (release.assets || []).find((f) => f.name.toLowerCase().endsWith(NATIVE ? '.exe' : '.apk'));
+    if (!file || latest === updateSkipped || !newerVersion(latest, mine) || newerVersion(FIRST_VERSIONED, latest)) return;
+    updateLink = file.browser_download_url;
+    $('#updateText').textContent = `New update available: version ${latest}`;
+    $('#updateBanner').hidden = false;
+    $('#updateGet').onclick = () => {
+      openExternal(updateLink);
+      toast(NATIVE ? 'Downloading in your browser. Run the file when it finishes.' : 'Downloading. Open the file when it finishes and press Install.', 9000);
+    };
+    $('#updateLater').onclick = () => { updateSkipped = latest; $('#updateBanner').hidden = true; };
+  } catch (e) {
+    console.warn('Could not check for updates', e);
+  }
+}
+
 async function afterLogin(user) {
   me = user;
   $('#meName').textContent = user.username;
@@ -178,6 +282,8 @@ async function logout(expired) {
   net = null;
   if (ws) ws.close();
   hideInvite();
+  $('#codeModal').hidden = true;
+  $('#codeText').textContent = '';
   setView('auth');
   if (expired) toast('Please log in again.');
 }
@@ -2544,6 +2650,9 @@ function updateGuestStage() {
 /* ================================================================== start */
 async function boot() {
   bindAuth();
+  bindRecovery();
+  checkForUpdate();
+  setInterval(checkForUpdate, 6 * 60 * 60 * 1000);
   bindHome();
   bindSourceUI();
   bindStudioUI();

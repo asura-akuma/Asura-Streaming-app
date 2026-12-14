@@ -56,6 +56,8 @@ const SCHEMA = `
   CREATE TABLE IF NOT EXISTS youtube (
     user_id INTEGER PRIMARY KEY, channel_id TEXT NOT NULL, channel_title TEXT NOT NULL,
     refresh_token TEXT NOT NULL, updated INTEGER NOT NULL);
+  CREATE TABLE IF NOT EXISTS recovery (
+    user_id INTEGER PRIMARY KEY, code TEXT NOT NULL, created INTEGER NOT NULL);
 `;
 db.exec(SCHEMA);
 // A statement that changes data: runs here, and is also saved to Turso when that is on.
@@ -79,6 +81,12 @@ const q = {
   insertSession: change('INSERT INTO sessions (token, user_id, created) VALUES (?, ?, ?)'),
   sessionUser: db.prepare('SELECT u.id, u.username FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token = ?'),
   deleteSession: change('DELETE FROM sessions WHERE token = ?'),
+  deleteSessionsOf: change('DELETE FROM sessions WHERE user_id = ?'),
+  userById: db.prepare('SELECT id, username, pass FROM users WHERE id = ?'),
+  setPassword: change('UPDATE users SET pass = ? WHERE id = ?'),
+  recoveryOf: db.prepare('SELECT user_id FROM recovery WHERE user_id = ?'),
+  recoveryByCode: db.prepare('SELECT u.id, u.username FROM recovery r JOIN users u ON u.id = r.user_id WHERE r.code = ?'),
+  setRecovery: change('INSERT OR REPLACE INTO recovery (user_id, code, created) VALUES (?, ?, ?)'),
   friendRow: db.prepare('SELECT * FROM friends WHERE a = ? AND b = ?'),
   insertFriend: change('INSERT INTO friends (a, b, requester, accepted, created) VALUES (?, ?, ?, 0, ?)'),
   acceptFriend: change('UPDATE friends SET accepted = 1 WHERE a = ? AND b = ?'),
@@ -98,6 +106,15 @@ function newSession(userId) {
   const token = crypto.randomBytes(32).toString('base64url');
   q.insertSession.run(sha256(token), userId, Date.now());
   return token;
+}
+// A recovery code stands in for e-mail: it finds the account (forgotten username) and sets a new password.
+// Only its hash is stored. 16 characters without look-alikes (no 0/O, 1/I) = 80 random bits.
+const CODE_CHARS = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+const codeHash = (code) => sha256(String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+function newRecoveryCode(userId) {
+  const code = Array.from({ length: 16 }, () => CODE_CHARS[crypto.randomInt(CODE_CHARS.length)]).join('').replace(/(.{4})(?!$)/g, '$1-');
+  q.setRecovery.run(userId, codeHash(code), Date.now());
+  return code; // shown to the user once
 }
 function areFriends(x, y) {
   const r = q.friendRow.get(...pair(x, y));
@@ -164,16 +181,44 @@ app.post('/api/signup', wrap(async (req, res) => {
   if (q.userByName.get(username)) return res.status(409).json({ error: 'That username is taken.' });
   const info = q.insertUser.run(username, await hashPassword(password), Date.now());
   const id = Number(info.lastInsertRowid);
-  res.json({ token: newSession(id), user: { id, username } });
+  res.json({ token: newSession(id), user: { id, username }, recoveryCode: newRecoveryCode(id) });
 }));
 
 app.post('/api/login', wrap(async (req, res) => {
   if (rateLimited(req.ip)) return res.status(429).json({ error: 'Too many attempts. Wait a few minutes.' });
   const u = q.userByName.get(String(req.body.username || '').trim());
-  if (!u || !(await checkPassword(String(req.body.password || ''), u.pass))) {
-    return res.status(401).json({ error: 'Wrong username or password.' });
+  // which of the two is wrong (sign-up already tells whether a username exists, so this gives nothing away)
+  if (!u) return res.status(401).json({ field: 'username', error: 'Wrong username – there is no account with that name.' });
+  if (!(await checkPassword(String(req.body.password || ''), u.pass))) {
+    return res.status(401).json({ field: 'password', error: 'Wrong password. Use “Forgot username or password?” below to set a new one.' });
   }
-  res.json({ token: newSession(Number(u.id)), user: { id: Number(u.id), username: u.username } });
+  const id = Number(u.id);
+  // accounts made before recovery codes get one the next time they log in
+  const recoveryCode = q.recoveryOf.get(id) ? undefined : newRecoveryCode(id);
+  res.json({ token: newSession(id), user: { id, username: u.username }, recoveryCode });
+}));
+
+// Forgot username or password. With only the code: tells the username. With a new password too: sets it,
+// logs out every other device and hands out a fresh code (each code resets the password once).
+app.post('/api/recover', wrap(async (req, res) => {
+  if (rateLimited(req.ip)) return res.status(429).json({ error: 'Too many attempts. Wait a few minutes.' });
+  const u = q.recoveryByCode.get(codeHash(req.body.code));
+  if (!u) return res.status(404).json({ error: 'That recovery code is not right.' });
+  const password = String(req.body.password || '');
+  if (!password) return res.json({ username: u.username });
+  if (password.length < 6) return res.status(400).json({ error: 'Password must be at least 6 characters.' });
+  const id = Number(u.id);
+  q.setPassword.run(await hashPassword(password), id);
+  q.deleteSessionsOf.run(id);
+  res.json({ username: u.username, token: newSession(id), user: { id, username: u.username }, recoveryCode: newRecoveryCode(id) });
+}));
+
+// A logged-in user asks for a new code (lost the old one). Needs the password again.
+app.post('/api/recovery-code', requireUser, wrap(async (req, res) => {
+  if (rateLimited(req.ip)) return res.status(429).json({ error: 'Too many attempts. Wait a few minutes.' });
+  const u = q.userById.get(req.user.id);
+  if (!u || !(await checkPassword(String(req.body.password || ''), u.pass))) return res.status(403).json({ error: 'Wrong password.' });
+  res.json({ recoveryCode: newRecoveryCode(req.user.id) });
 }));
 
 app.post('/api/logout', requireUser, (req, res) => {
@@ -673,7 +718,7 @@ function attachWs(server) {
 
 const httpServer = http.createServer(app);
 attachWs(httpServer);
-(cloud ? cloud.load(db, SCHEMA, ['users', 'sessions', 'friends', 'youtube']) : Promise.resolve()).then(() => {
+(cloud ? cloud.load(db, SCHEMA, ['users', 'sessions', 'friends', 'youtube', 'recovery']) : Promise.resolve()).then(() => {
   httpServer.listen(PORT, () => {
     console.log('\n  Asura Streaming server is running\n');
     console.log(`  This PC:  http://localhost:${PORT}`);
