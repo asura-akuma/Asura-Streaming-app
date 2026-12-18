@@ -383,3 +383,25 @@ body:not(.has-gc) .game-only { display: none !important; }
   .view-studio .toast { bottom: 20px; }
   .view-studio.sheet-open .toast { bottom: 20px; }
 }
+
+/* ---------- where to go live (platform picker) */
+.plat-ask { margin: 2px 0 10px; font-weight: 600; }
+.plat-grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin-bottom: 12px; }
+.plat-grid button { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 10px 2px 8px; border-radius: 14px; background: #ffffff0d; border: 2px solid transparent; color: inherit; font-size: 12px; }
+.plat-grid button.on { border-color: #ff3b5c; background: #ff3b5c1f; }
+.pl { display: inline-grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; font: 800 19px/1 system-ui, sans-serif; font-style: normal; color: #fff; }
+.pl.yt { background: #ff0033; font-size: 15px; }
+.pl.tw { background: #9146ff; }
+.pl.fb { background: #1877f2; }
+.pl.kk { background: #2bd84f; color: #071a0c; }
+.pl.cu { background: #59607a; }
+.dock-side i.pl { font-size: 18px; }
+.g-mark { display: inline-grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: #fff; color: #4285f4; font: 800 14px/1 system-ui, sans-serif; margin-right: 6px; }
+.go-now { font-size: 17px; padding: 14px; border-radius: 999px; }
+
+/* ---------- free layout: drag boxes over the preview (not recorded) */
+.free-edit { position: absolute; pointer-events: none; z-index: 3; }
+.free-box { position: absolute; box-sizing: border-box; border: 2px dashed #ffffffb3; border-radius: 6px; pointer-events: auto; touch-action: none; cursor: move; }
+.free-box.moving { border-style: solid; border-color: #ff3b5c; background: #ff3b5c14; }
+.free-box span { position: absolute; left: 6px; top: 6px; padding: 2px 8px; border-radius: 999px; background: #000a; font-size: 11px; color: #fff; pointer-events: none; }
+.free-grip { position: absolute; right: -2px; bottom: -2px; width: 34px; height: 34px; display: grid; place-items: center; background: #ff3b5c; color: #fff; border-radius: 10px 0 6px 0; font-style: normal; font-size: 16px; cursor: nwse-resize; touch-action: none; }

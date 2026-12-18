@@ -48,6 +48,7 @@ const DEFAULTS = {
   monitorFriend: false, rtmp: 'rtmp://a.rtmp.youtube.com/live2', rtmpCustom: '',
   vertical: false, ticker: '', clock: false, countdown: true, mode: 'live',
   logoPos: 'tr', brbText: '',
+  platform: '', free: {}, freeZ: [],
 };
 const s = loadSettings();
 function loadSettings() {
@@ -1617,6 +1618,98 @@ function screenRects(n, W, H, k) {
   return g;
 }
 
+/* ---------------- free layout: you move and resize every screen on the preview */
+// saved per person, so a friend's screen keeps its place when they come back
+function freeKey(p) { return p.key === 'me' ? 'me' : 'u' + p.userId; }
+function freeRects(screens, W, H, k) {
+  const auto = screenRects(screens.length, W, H, k);
+  return screens.map((p, i) => {
+    const f = s.free[freeKey(p)];
+    if (!f) return { r: auto[i].r, inset: !!auto[i].inset };
+    // a screen that fills the picture has no frame; smaller ones get a rounded border
+    const full = f[2] > 0.97 && f[3] > 0.97;
+    return { r: [f[0] * W, f[1] * H, f[2] * W, f[3] * H], inset: !full };
+  });
+}
+// boxes over the preview (not part of the stream or recording) that you drag
+let freeDrag = null, freeSync = 0;
+function syncFreeEdit(tiles, W, H) {
+  const box = $('#freeEdit');
+  if (!tiles || ROLE !== 'host') {
+    if (!box.hidden) { box.hidden = true; box.textContent = ''; }
+    return;
+  }
+  const now = performance.now();
+  if (freeDrag || now - freeSync < 150) return;
+  freeSync = now;
+  // the canvas is shown "contain": find where the picture really is
+  const c = $('#program'), cr = c.getBoundingClientRect(), pr = c.parentElement.getBoundingClientRect();
+  if (!cr.width) return;
+  const sc = Math.min(cr.width / W, cr.height / H), w = W * sc, h = H * sc;
+  Object.assign(box.style, { left: cr.left - pr.left + (cr.width - w) / 2 + 'px', top: cr.top - pr.top + (cr.height - h) / 2 + 'px', width: w + 'px', height: h + 'px' });
+  box.hidden = false;
+  const seen = new Set();
+  tiles.forEach((t, i) => {
+    seen.add(t.key);
+    let el = box.querySelector(`[data-k="${t.key}"]`);
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'free-box';
+      el.dataset.k = t.key;
+      el.innerHTML = '<span></span><i class="free-grip" title="Drag to resize">◢</i>';
+      el.addEventListener('pointerdown', (e) => freeStart(e, el, e.target.classList.contains('free-grip')));
+      box.appendChild(el);
+    }
+    el.querySelector('span').textContent = t.p.name;
+    const [x, y, rw, rh] = t.r;
+    Object.assign(el.style, { left: (x / W) * 100 + '%', top: (y / H) * 100 + '%', width: (rw / W) * 100 + '%', height: (rh / H) * 100 + '%', zIndex: i + 1 });
+  });
+  for (const el of [...box.children]) if (!seen.has(el.dataset.k)) box.removeChild(el);
+}
+function freeStart(e, el, resize) {
+  e.preventDefault();
+  e.stopPropagation();
+  const key = el.dataset.k, br = $('#freeEdit').getBoundingClientRect();
+  // start from where it is on screen now (its automatic place if never moved)
+  const start = ['left', 'top', 'width', 'height'].map((x) => parseFloat(el.style[x]) / 100);
+  s.freeZ = [...s.freeZ.filter((x) => x !== key), key];
+  const d = (freeDrag = { key, resize, start, x: e.clientX, y: e.clientY, bw: br.width, bh: br.height });
+  d.ratio = (start[2] * d.bw) / (start[3] * d.bh); // the screen's shape on the preview, kept while resizing
+  try { el.setPointerCapture(e.pointerId); } catch {}
+  el.classList.add('moving');
+  const move = (ev) => {
+    const dx = (ev.clientX - d.x) / d.bw, dy = (ev.clientY - d.y) / d.bh;
+    let [x, y, w, h] = d.start;
+    if (d.resize) {
+      // at least 15% wide, at most the whole picture
+      const pw = Math.max(w * d.bw + Math.max(dx * d.bw, dy * d.bh * d.ratio), 0.15 * d.bw);
+      w = Math.min(1, pw / d.bw);
+      h = (w * d.bw) / d.ratio / d.bh;
+      if (h > 1) { h = 1; w = (h * d.bh * d.ratio) / d.bw; }
+      x = Math.max(0, Math.min(x, 1 - w));
+      y = Math.max(0, Math.min(y, 1 - h));
+    } else {
+      x = Math.min(1 - w, Math.max(0, x + dx));
+      y = Math.min(1 - h, Math.max(0, y + dy));
+    }
+    const r = [x, y, w, h].map((v) => Math.round(v * 1000) / 1000);
+    s.free[key] = r;
+    Object.assign(el.style, { left: r[0] * 100 + '%', top: r[1] * 100 + '%', width: r[2] * 100 + '%', height: r[3] * 100 + '%', zIndex: 99 });
+  };
+  const up = () => {
+    el.removeEventListener('pointermove', move);
+    el.removeEventListener('pointerup', up);
+    el.removeEventListener('pointercancel', up);
+    el.classList.toggle('moving', false);
+    freeDrag = null;
+    freeSync = 0;
+    saveSettings();
+  };
+  el.addEventListener('pointermove', move);
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', up);
+}
+
 /* ---------------- example mode: sample friends, game screens and faces (preview only) */
 const DEMO_NAMES = ['Example friend 1', 'Example friend 2', 'Example friend 3'];
 const demoCast = [];
@@ -1726,7 +1819,7 @@ function drawBrb(W, H, k) {
 }
 function frame() {
   const W = comp.width, H = comp.height, k = Math.min(W, H) / 720;
-  if (brbOn) { drawBrb(W, H, k); overlays(k); return; }
+  if (brbOn) { drawBrb(W, H, k); overlays(k); syncFreeEdit(null); return; }
   cx.fillStyle = '#0b0d12';
   cx.fillRect(0, 0, W, H);
 
@@ -1744,6 +1837,7 @@ function frame() {
   const screenEl = (p) => screenOf(p) || (demoOn ? demoScreen(p) : null);
 
   if (!screens.length) {
+    syncFreeEdit(null);
     // no game screens: everyone's faces as a video-call grid
     if (faces.length) {
       const n = faces.length, cols = (H > W ? [1, 1, 1, 2, 2, 2, 2, 2, 3, 3] : [1, 2, 3, 2, 3, 3, 4, 4, 3, 5])[n - 1] || 5, rows = Math.ceil(n / cols);
@@ -1781,11 +1875,17 @@ function frame() {
     return;
   }
 
-  const rects = screenRects(screens.length, W, H, k);
-  const tiles = screens.map((p, i) => ({ p, el: screenEl(p), r: rects[i].r, inset: !!rects[i].inset }));
-  tiles.filter((t) => !t.inset).forEach((t) => drawPov(t, k));
+  const free = s.layout === 'free';
+  const rects = free ? freeRects(screens, W, H, k) : screenRects(screens.length, W, H, k);
+  const tiles = screens.map((p, i) => ({ p, el: screenEl(p), r: rects[i].r, inset: !!rects[i].inset, key: freeKey(p) }));
+  if (free) {
+    // you placed every screen yourself: the one you touched last is on top
+    tiles.sort((a, b) => s.freeZ.indexOf(a.key) - s.freeZ.indexOf(b.key));
+    tiles.forEach((t) => drawPov(t, k));
+  } else tiles.filter((t) => !t.inset).forEach((t) => drawPov(t, k));
+  syncFreeEdit(free ? tiles : null, comp.width, comp.height);
   // white dividers between equal tiles
-  if (s.layout !== 'spotlight' && tiles.length > 1) {
+  if (!free && s.layout !== 'spotlight' && tiles.length > 1) {
     cx.fillStyle = 'rgba(255,255,255,.9)';
     for (const t of tiles) {
       const [x, y, w, h] = t.r;
@@ -1793,7 +1893,7 @@ function frame() {
       if (y > 0) cx.fillRect(x, y - 2 * k, w, 4 * k);
     }
   }
-  tiles.filter((t) => t.inset).forEach((t) => drawPov(t, k));
+  if (!free) tiles.filter((t) => t.inset).forEach((t) => drawPov(t, k));
 
   if (s.camShape === 'off') { overlays(k); return; }
   // faces: in the corner of their own big tile, everyone else in a row along the bottom
@@ -2094,11 +2194,12 @@ function outputStream() { return new MediaStream([programTrack(), dest.stream.ge
 /* Where one "Go live" sends the stream: my channel (YouTube sign-in or stream key) plus the
    channel of every player who ticked "Also go live on my channel". */
 function checkDestination() {
+  if (!s.platform) throw new Error('Pick where to go live.');
   if (useYouTubeAccount()) {
-    if (!ytState.connected) throw new Error('Press “Sign in with YouTube” first (or tick “Use a stream key instead”).');
+    if (!ytState.connected) throw new Error('Press “Sign in with Google” and pick your Gmail account.');
     return;
   }
-  if (!$('#streamKey').value.trim()) { throw new Error('Paste your stream key first (or sign in with YouTube).'); }
+  if (!$('#streamKey').value.trim()) throw new Error(`Paste your ${PLATFORMS[s.platform].name} stream key.`);
   const rtmp = $('#rtmpSel').value === 'custom' ? $('#rtmpCustom').value.trim() : $('#rtmpSel').value;
   if (!rtmp) throw new Error('Enter the RTMP server address.');
 }
@@ -2493,22 +2594,74 @@ function renderKeyHint() {
   $('#keyHint').textContent = k ? KEY_HINTS[k] : 'Get your key: YouTube Studio → Create → Go live → Stream → copy “Stream key”.';
 }
 
+/* ------------------------------------------------------------------ where to go live (PRISM-style picker) */
+const PLATFORMS = {
+  youtube: { name: 'YouTube', rtmp: 'rtmp://a.rtmp.youtube.com/live2' },
+  twitch: { name: 'Twitch', rtmp: 'rtmp://live.twitch.tv/app' },
+  facebook: { name: 'Facebook', rtmp: 'rtmps://live-api-s.facebook.com:443/rtmp' },
+  kick: { name: 'Kick', rtmp: 'rtmps://fa723fc1b171.global-contribute.live-video.net:443/app' },
+  custom: { name: 'your service', rtmp: 'custom' },
+};
+function setPlatform(name) {
+  if (!PLATFORMS[name]) name = '';
+  s.platform = name;
+  saveSettings();
+  for (const b of $$('#platGrid button')) b.classList.toggle('on', b.dataset.plat === name);
+  $('#platBody').hidden = !name;
+  if (!name) return renderDest();
+  const sel = $('#rtmpSel');
+  const keep = name === 'youtube' && sel.value.includes('youtube.com');
+  if (!keep) sel.value = PLATFORMS[name].rtmp;
+  s.rtmp = sel.value;
+  $('#rtmpCustom').hidden = name !== 'custom';
+  // each service has its own stream key (the old single key counts as YouTube's)
+  const old = localStorage.getItem('asura.key');
+  if (old && !localStorage.getItem('asura.key.youtube')) { localStorage.setItem('asura.key.youtube', old); localStorage.removeItem('asura.key'); }
+  $('#streamKey').value = localStorage.getItem('asura.key.' + name) || '';
+  renderKeyHint();
+  renderYouTube();
+  renderDest();
+}
+// the dock button shows where the stream goes
+function renderDest() {
+  const p = PLATFORMS[s.platform];
+  const b = $('#dockDest');
+  b.querySelector('i').textContent = p ? { youtube: '▶', twitch: 't', facebook: 'f', kick: 'k', custom: '⋯' }[s.platform] : '📡';
+  b.querySelector('i').className = p ? 'pl ' + { youtube: 'yt', twitch: 'tw', facebook: 'fb', kick: 'kk', custom: 'cu' }[s.platform] : '';
+  b.querySelector('span').textContent = p ? (s.platform === 'custom' ? 'Other' : p.name) : 'Where?';
+}
+function bindPlatforms() {
+  for (const b of $$('#platGrid button')) b.onclick = () => { if (!live && gcState === 'off') setPlatform(b.dataset.plat); };
+  setPlatform(s.platform);
+}
+// "Go live now" in the panel: same as the big button
+async function goLiveNow() {
+  try { checkDestination(); } catch (e) { return toast(e.message); }
+  closeSheet();
+  if (!(await countdown())) return;
+  if (mode === 'game') gcStartHost(); else goLive();
+}
+
 /* ------------------------------------------------------------------ Sign in with YouTube */
 let ytState = { available: false, connected: false, channelTitle: null };
 let ytPoll = null;
+let liveAfterSignIn = false; // signed in from the Go live panel: go live straight away
 async function loadYouTube() {
   try { ytState = await api('/youtube/status'); } catch { return; }
   renderYouTube();
 }
-function useYouTubeAccount() { return ytState.available && !$('#useKey').checked; }
+function useYouTubeAccount() { return s.platform === 'youtube' && ytState.available && !$('#useKey').checked; }
 function renderYouTube() {
-  $('#ytBox').hidden = !ytState.available;
+  $('#ytBox').hidden = !ytState.available || s.platform !== 'youtube';
   $('#ytOff').hidden = ytState.connected;
   $('#ytOn').hidden = !ytState.connected;
   $('#ytChannel').textContent = ytState.channelTitle || '';
   $('#keyBox').hidden = useYouTubeAccount();
   $('#guestYtConnect').hidden = !ytState.available || ytState.connected;
-  if (ytState.connected) { clearInterval(ytPoll); ytPoll = null; }
+  if (ytState.connected) {
+    clearInterval(ytPoll); ytPoll = null;
+    if (liveAfterSignIn) { liveAfterSignIn = false; if (!live && !goingLive && gcState === 'off') goLiveNow(); }
+  }
 }
 // Google does not allow sign-in inside embedded app windows, so open the system browser.
 function openExternal(url) {
@@ -2527,7 +2680,8 @@ function bindYouTubeUI() {
     try {
       const r = await api('/youtube/start', {});
       openExternal(r.url);
-      toast('Finish signing in to YouTube in the browser that opened, then come back here.', 9000);
+      liveAfterSignIn = true;
+      toast('Pick your Gmail account in the browser that opened and allow YouTube. You go live as soon as you come back.', 9000);
       clearInterval(ytPoll);
       const until = Date.now() + 5 * 60 * 1000;
       ytPoll = setInterval(() => { if (Date.now() > until) { clearInterval(ytPoll); ytPoll = null; } loadYouTube(); }, 2500);
@@ -2720,6 +2874,7 @@ function syncFxUI() {
 }
 function syncHostUI() {
   $$('#layoutSeg button').forEach((b) => b.classList.toggle('on', b.dataset.layout === s.layout));
+  $('#freeHint').hidden = s.layout !== 'free';
   $$('[data-preset]').forEach((b) => b.classList.toggle('on', b.dataset.preset === s.preset));
   $('#fitSel').value = s.fit;
   $('#shapeSel').value = s.vertical ? 'port' : 'land';
@@ -2739,7 +2894,13 @@ function syncHostUI() {
   syncFxUI();
 }
 function bindHostUI() {
-  $$('#layoutSeg button').forEach((b) => (b.onclick = () => { s.layout = b.dataset.layout; saveSettings(); syncHostUI(); }));
+  $$('#layoutSeg button').forEach((b) => (b.onclick = () => {
+    s.layout = b.dataset.layout;
+    saveSettings();
+    syncHostUI();
+    if (s.layout === 'free') toast('Drag the screens on the preview to place them. Drag a corner ◢ to resize.', 5000);
+  }));
+  $('#freeReset').onclick = () => { s.free = {}; s.freeZ = []; saveSettings(); };
   $$('[data-preset]').forEach((b) => (b.onclick = () => {
     s.preset = b.dataset.preset;
     if (PRESETS[s.preset]) s.fx = { ...PRESETS[s.preset] };
@@ -2794,11 +2955,12 @@ function bindHostUI() {
   $('#sceneFaces').onclick = () => scene('faces');
 
   // go live
-  const savedKey = localStorage.getItem('asura.key');
-  if (savedKey) { $('#streamKey').value = savedKey; $('#rememberKey').checked = true; }
+  $('#rememberKey').checked = localStorage.getItem('asura.keyRemember') !== '0';
   const storeKey = () => {
-    if ($('#rememberKey').checked) localStorage.setItem('asura.key', $('#streamKey').value.trim());
-    else localStorage.removeItem('asura.key');
+    const k = 'asura.key.' + (s.platform || 'youtube');
+    localStorage.setItem('asura.keyRemember', $('#rememberKey').checked ? '1' : '0');
+    if ($('#rememberKey').checked) localStorage.setItem(k, $('#streamKey').value.trim());
+    else localStorage.removeItem(k);
   };
   $('#streamKey').oninput = storeKey;
   $('#rememberKey').onchange = storeKey;
@@ -2814,7 +2976,8 @@ function bindHostUI() {
   renderKeyHint();
   $('#rtmpCustom').oninput = () => { s.rtmpCustom = $('#rtmpCustom').value; saveSettings(); };
   $('#qualitySel').onchange = (e) => setQuality(e.target.value);
-  $('#liveBtn').onclick = goLive;
+  $('#liveBtn').onclick = goLiveNow;
+  bindPlatforms();
   $('#stopBtn').onclick = stopLive;
   $('#recBtn').onclick = toggleRecord;
   $('#recFolderBtn').onclick = chooseRecFolder;

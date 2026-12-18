@@ -138,6 +138,7 @@
       <video id="guestPip" class="guest-only pip" autoplay playsinline muted hidden></video>
       <div id="guestEmpty" class="guest-only empty"></div>
       <div id="countdown" class="countdown" hidden></div>
+      <div id="freeEdit" class="free-edit host-only" hidden></div>
     </div>
     <!-- phones: tools on the right, mode + big button at the bottom -->
     <nav id="rail" class="rail" aria-label="Studio tools">
@@ -289,7 +290,9 @@
         <button data-layout="auto" title="1 screen full, 2 side by side, 3–4 in a grid">Side by side / grid</button>
         <button data-layout="stack" title="2 screens on top of each other (3–4 in a grid)">Top / bottom</button>
         <button data-layout="spotlight" title="★ screen big, the others small on the right">Spotlight</button>
+        <button data-layout="free" title="Move and resize every screen yourself">✋ Free</button>
       </div>
+      <p class="hint" id="freeHint" hidden>Drag a screen on the preview to move it. Drag its corner ◢ to make it bigger or smaller. <button id="freeReset" class="ghost sm">Reset</button></p>
       <div class="grid2">
         <label>Game fit
           <select id="fitSel"><option value="cover">Fill (crop edges)</option><option value="contain">Show whole screen</option></select>
@@ -348,10 +351,19 @@
     <!-- go live (host) -->
     <section class="card host-only" data-tab="live" data-title="Where to go live">
       <h2>6 · Go live</h2>
+      <p class="plat-ask">Where do you want to go live?</p>
+      <div class="plat-grid" id="platGrid">
+        <button data-plat="youtube"><i class="pl yt">▶</i><span>YouTube</span></button>
+        <button data-plat="twitch"><i class="pl tw">t</i><span>Twitch</span></button>
+        <button data-plat="facebook"><i class="pl fb">f</i><span>Facebook</span></button>
+        <button data-plat="kick"><i class="pl kk">k</i><span>Kick</span></button>
+        <button data-plat="custom"><i class="pl cu">⋯</i><span>Other</span></button>
+      </div>
+      <div id="platBody" hidden>
       <div id="ytBox" hidden>
         <div id="ytOff">
-          <button id="ytConnect" class="yt-btn wide">▶ Sign in with YouTube</button>
-          <p class="hint">Your stream goes to your own channel automatically – no stream key needed.</p>
+          <button id="ytConnect" class="yt-btn wide"><b class="g-mark">G</b> Sign in with Google</button>
+          <p class="hint">Pick your Gmail account and allow YouTube. Your stream then goes to your own channel – no stream key needed.</p>
         </div>
         <div id="ytOn" hidden>
           <div class="yt-ch"><span class="yt-logo">▶</span><div class="who"><small>Going live on</small><b id="ytChannel"></b></div><button id="ytDisconnect" class="ghost sm">Disconnect</button></div>
@@ -363,7 +375,7 @@
         <label class="check"><input type="checkbox" id="useKey"> Use a stream key instead</label>
       </div>
       <div id="keyBox">
-      <label>Server
+      <label id="rtmpRow" hidden>Server
         <select id="rtmpSel">
           <option value="rtmp://a.rtmp.youtube.com/live2">YouTube (RTMP)</option>
           <option value="rtmps://a.rtmps.youtube.com:443/live2">YouTube (secure RTMPS)</option>
@@ -388,8 +400,9 @@
         </select>
       </label>
       <label class="check"><input type="checkbox" id="countdownOn"> 3-2-1 countdown before going live or recording</label>
+      </div>
       <div class="row">
-        <button id="liveBtn" class="primary wide">● Go live</button>
+        <button id="liveBtn" class="primary wide go-now">● Go live now</button>
         <button id="stopBtn" class="danger wide" hidden>■ End stream</button>
       </div>
       <p id="coTargets" class="hint co-targets" hidden></p>
