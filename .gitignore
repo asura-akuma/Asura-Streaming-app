@@ -9,3 +9,4 @@ mobile/android/local.properties
 mobile/.tmp/
 mobile/ios/App/build/
 *.log
+test-results/

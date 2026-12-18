@@ -26,16 +26,17 @@
   <div class="spacer"></div>
   <div id="recPill" class="rec-pill" hidden>REC <span id="recTime">0:00</span></div>
   <div id="livePill" class="live-pill" hidden><span class="blink"></span>LIVE <span id="liveTime">0:00</span></div>
-  <button id="leaveBtn" class="ghost sm view-studio-only">← Leave studio</button>
-  <div class="me view-home-only"><span class="dot ok"></span><b id="meName"></b><button id="logoutBtn" class="ghost sm">Log out</button></div>
+  <button id="leaveBtn" class="ghost sm view-studio-only" aria-label="Leave studio"><span class="lbl-long">← Leave studio</span><span class="lbl-short">✕</span></button>
+  <div class="me view-home-only"><span class="dot ok"></span><b id="meName"></b></div>
 </header>
 
 <!-- ======================================================= LOGIN ======================================================= -->
 <main id="authView" class="auth view">
+  <div class="auth-bg" aria-hidden="true"><i></i><i></i><i></i></div>
   <section class="card auth-card">
     <img src="icon.svg" alt="" class="auth-logo">
-    <h1>Asura Streaming</h1>
-    <p class="hint center">Stream with a friend to YouTube – both games side by side, both cameras and voices.</p>
+    <h1>Asura <span>Live Studio</span></h1>
+    <p class="hint center auth-tag">Go live and record with your friends – games, cameras and voices in one stream.</p>
     <div class="tabs"><button id="tabLogin" class="on">Log in</button><button id="tabSignup">Create account</button></div>
     <form id="authForm" autocomplete="on">
       <label>Username <input id="authUser" name="username" autocomplete="username" maxlength="20" required></label>
@@ -57,36 +58,75 @@
 
 <!-- ======================================================= HOME ======================================================= -->
 <main id="homeView" class="home view">
-  <section class="card hero">
-    <div>
-      <h2>Ready to stream?</h2>
-      <p class="hint">Open the studio, then invite an online friend. Or press <b>Invite</b> next to a friend below.</p>
+  <!-- Home tab -->
+  <div class="home-pane" data-home="home">
+    <div class="home-hello">
+      <div class="avatar big" id="homeAvatar"></div>
+      <div><small>Welcome back</small><b id="homeName"></b></div>
     </div>
-    <button id="openStudioBtn" class="primary">🎬 Open my studio</button>
-  </section>
+    <button id="openStudioBtn" class="go-live-hero">
+      <span class="glow" aria-hidden="true"></span>
+      <i>●</i><b>GO LIVE</b><small>YouTube · Twitch · Facebook · Kick · any RTMP</small>
+    </button>
+    <div class="mode-tiles">
+      <button id="openRecordBtn" class="mode-tile rec-tile"><i>⏺</i><b>Record</b><small>Save a video to this device</small></button>
+      <button id="openGameBtn" class="mode-tile game-tile"><i>🎮</i><b>Game</b><small>Stream your phone or PC game</small></button>
+      <button id="openShortsBtn" class="mode-tile shorts-tile"><i><b class="shp v"></b></i><b>Shorts</b><small>Vertical 9:16 live or video</small></button>
+      <button id="openFriendsBtn" class="mode-tile duo-tile"><i>👥</i><b>Play together</b><small>Up to 10 friends in one stream</small></button>
+    </div>
+    <section class="card feature-list">
+      <h2>In the studio</h2>
+      <ul>
+        <li><i>✨</i>Beauty &amp; filters – smooth skin, Auto, Vivid, Night, Cinematic</li>
+        <li><i>🧩</i>Layouts – side by side, top/bottom, spotlight, video-call grid</li>
+        <li><i>📝</i>Text, scrolling ticker, clock and your logo on the stream</li>
+        <li><i>🎚️</i>Audio mixer for every voice and game sound</li>
+        <li><i>☕</i>“Be right back” screen while you take a break</li>
+      </ul>
+    </section>
+  </div>
 
-  <section class="card">
-    <h2>Friends</h2>
-    <form id="addFriendForm" class="row">
-      <input id="addFriendName" placeholder="Add a friend by username" maxlength="20" autocomplete="off">
-      <button type="submit">Add friend</button>
-    </form>
-    <ul id="friendList" class="friends"></ul>
-  </section>
+  <!-- Friends tab -->
+  <div class="home-pane" data-home="friends">
+    <h1 class="pane-title">Friends</h1>
+    <section class="card">
+      <form id="addFriendForm" class="row">
+        <input id="addFriendName" placeholder="Add a friend by username" maxlength="20" autocomplete="off">
+        <button type="submit" class="primary">Add</button>
+      </form>
+      <ul id="friendList" class="friends"></ul>
+    </section>
+    <p class="hint">When a friend shows <b>Online</b>, press <b>Invite</b>: their app rings and they join your studio.</p>
+  </div>
 
-  <section class="card">
-    <h2>Account recovery</h2>
-    <p class="hint">A recovery code gets you back in if you forget your username or password. Lost yours? Make a new one – the old one stops working.</p>
-    <form id="newCodeForm" class="row">
-      <input id="newCodePass" type="password" placeholder="Your password" autocomplete="current-password" required>
-      <button type="submit">New recovery code</button>
-    </form>
-  </section>
+  <!-- Me tab -->
+  <div class="home-pane" data-home="me">
+    <h1 class="pane-title">My page</h1>
+    <section class="card me-card">
+      <div class="avatar big" id="meAvatar"></div>
+      <div class="who"><b id="meName2"></b><small>Asura account</small></div>
+      <button id="logoutBtn" class="ghost sm">Log out</button>
+    </section>
+    <section class="card">
+      <h2>Account recovery</h2>
+      <p class="hint">A recovery code gets you back in if you forget your username or password. Lost yours? Make a new one – the old one stops working.</p>
+      <form id="newCodeForm" class="row">
+        <input id="newCodePass" type="password" placeholder="Your password" autocomplete="current-password" required>
+        <button type="submit">New code</button>
+      </form>
+    </section>
+    <section class="card">
+      <h2>Use this device as a camera</h2>
+      <p class="hint">Want your phone's selfie camera in the stream? Log in on the phone with the same account. When your computer's studio presses <b>“Add my phone camera”</b>, the phone asks you to join.</p>
+    </section>
+    <p class="footer-links"><a href="privacy.html">Privacy Policy &amp; Terms</a></p>
+  </div>
 
-  <section class="card">
-    <h2>Use this device as a camera</h2>
-    <p class="hint">Want your phone's selfie camera in the stream? Log in on the phone with the same account. When your computer's studio presses <b>“Add my phone camera”</b>, the phone asks you to join.</p>
-  </section>
+  <nav class="home-nav" id="homeNav">
+    <button data-home-go="home" class="on"><i>🏠</i>Home</button>
+    <button data-home-go="friends"><i>👥</i>Friends<em id="friendBadge" hidden></em></button>
+    <button data-home-go="me"><i>👤</i>Me</button>
+  </nav>
 </main>
 
 <!-- ======================================================= STUDIO ======================================================= -->
@@ -97,9 +137,43 @@
       <video id="guestMain" class="guest-only" autoplay playsinline muted></video>
       <video id="guestPip" class="guest-only pip" autoplay playsinline muted hidden></video>
       <div id="guestEmpty" class="guest-only empty"></div>
+      <div id="countdown" class="countdown" hidden></div>
+    </div>
+    <!-- phones: tools on the right, mode + big button at the bottom -->
+    <nav id="rail" class="rail" aria-label="Studio tools">
+      <button data-act="flip" title="Switch between front and back camera"><i>⟲</i><span>Flip</span></button>
+      <button data-act="cam" id="railCam" title="Camera on/off"><i>📷</i><span>Camera</span></button>
+      <button data-act="mic" id="railMic" class="not-phonecam" title="Mic on/off"><i>🎙️</i><span>Mic</span></button>
+      <button data-act="screen" id="railScreen" class="screen-only not-phonecam" title="Share game screen on/off"><i>🎮</i><span>Screen</span></button>
+      <button data-go="filter" class="host-only" title="Beauty and filters"><i>✨</i><span>Beauty</span></button>
+      <button data-go="layout" class="host-only" title="Layout, cameras, text"><i>🧩</i><span>Layout</span></button>
+      <button data-act="shape" id="railShape" class="host-only" title="Landscape 16:9 or portrait 9:16"><i><b class="shp"></b></i><span>16:9</span></button>
+      <button data-go="audio" class="host-only" title="Audio mixer"><i>🎚️</i><span>Audio</span></button>
+      <button data-act="brb" id="railBrb" class="host-only" title="Show a “Be right back” screen"><i>☕</i><span>BRB</span></button>
+      <button data-go="sources" title="Camera, mic and screen settings"><i>⚙️</i><span>Sources</span></button>
+    </nav>
+    <div id="dock" class="dock">
+      <div id="fxStrip" class="fx-strip host-only">
+        <button data-preset="off">Original</button>
+        <button data-preset="auto">Auto</button>
+        <button data-preset="vivid">Vivid</button>
+        <button data-preset="night">Night</button>
+        <button data-preset="cinema">Cinematic</button>
+      </div>
+      <div id="modeSwitch" class="mode-switch host-only">
+        <button data-mode="live">LIVE</button>
+        <button data-mode="record">RECORD</button>
+        <button data-mode="game" class="game-only">GAME</button>
+      </div>
+      <div class="dock-row">
+        <button data-go="people" class="dock-side"><i>👥</i><span id="dockPeople">Guests</span></button>
+        <button id="shutter" class="shutter host-only" aria-label="Go live"><span class="core"></span></button>
+        <button id="dockDest" data-go="live" class="dock-side host-only"><i>📡</i><span>Destination</span></button>
+        <button data-go="sources" class="dock-side guest-only"><i>📷</i><span>Sources</span></button>
+      </div>
+      <p id="shutterLabel" class="shutter-label host-only">Go live</p>
     </div>
     <div id="stats" class="stats host-only">Preview · not live</div>
-    <label class="check host-only demo-check"><input type="checkbox" id="demoMode"> 👀 Show example – sample games and friends in the preview to try layouts (never on the real stream)</label>
     <div id="miniPreview" class="mini-preview host-only" hidden>
       <canvas id="miniCanvas" width="384" height="216" title="Tap to go back to the big preview"></canvas>
       <div class="mini-bar"><span id="miniLabel">Live preview</span><button id="miniClose" class="ghost sm" title="Hide">✕</button></div>
@@ -111,16 +185,9 @@
 
   <aside class="panel">
     <!-- phones: one group of settings at a time -->
-    <nav class="tabbar" id="tabBar">
-      <button data-go="people" class="on"><i>👥</i><span class="host-only">Players</span><span class="guest-only">Studio</span></button>
-      <button data-go="sources"><i>📷</i>Sources</button>
-      <button data-go="look" class="host-only"><i>🎨</i>Look</button>
-      <button data-go="audio" class="host-only"><i>🎚️</i>Audio</button>
-      <button data-go="live" class="host-only"><i>🔴</i>Live</button>
-      <button data-go="record" class="host-only"><i>⏺</i>Record</button>
-    </nav>
+    <div class="sheet-head"><span class="grab"></span><b id="sheetTitle"></b><button id="sheetClose" class="ghost sm" aria-label="Close">✕</button></div>
     <!-- party (host) -->
-    <section class="card host-only" data-tab="people">
+    <section class="card host-only" data-tab="people" data-title="Guests">
       <h2>1 · Who's in · what goes live <small id="peopleCount" class="muted"></small></h2>
       <div class="row">
         <select id="inviteSelect"><option value="">No friends online</option></select>
@@ -137,7 +204,7 @@
     </section>
 
     <!-- phone game streaming (Android app, host) -->
-    <section class="card host-only game-only" data-tab="people">
+    <section class="card host-only game-only" data-tab="people" data-title="Guests">
       <h2>🎮 Stream my phone game</h2>
       <p class="hint">Sends your phone screen (the game), game sound, mic and a floating selfie camera to YouTube. If player 2 sends their phone game too, both games appear in one split screen.</p>
       <p id="friendFeed" class="feed-state">Player 2's game: not connected</p>
@@ -159,7 +226,7 @@
     </section>
 
     <!-- party (guest) -->
-    <section class="card guest-only" data-tab="people">
+    <section class="card guest-only" data-tab="people" data-title="Studio">
       <h2 id="guestTitle">In the studio</h2>
       <p class="hint" id="guestHint"></p>
       <p class="air-state" id="guestAir" hidden></p>
@@ -182,7 +249,7 @@
     </section>
 
     <!-- sources (both) -->
-    <section class="card" data-tab="sources">
+    <section class="card" data-tab="sources" data-title="My sources">
       <h2><span class="host-only">2 · </span>My sources</h2>
 
       <div class="src not-phonecam">
@@ -200,6 +267,8 @@
         <div class="src-head"><strong>📷 Camera</strong><span class="state" id="camState">off</span></div>
         <div class="row"><select id="camSelect"><option value="">Auto (front / selfie)</option></select><button id="flipBtn" title="Switch between front and back camera">⟲ Flip</button></div>
         <div class="row"><button id="camBtn" class="wide">Turn camera on</button><button id="camStop" class="ghost">Off</button></div>
+        <label id="zoomRow" hidden>Zoom <input type="range" id="camZoom" min="1" max="1" step="0.1" value="1"></label>
+        <label class="check" id="torchRow" hidden><input type="checkbox" id="camTorch"> Flashlight</label>
       </div>
 
       <div class="src not-phonecam">
@@ -211,8 +280,11 @@
     </section>
 
     <!-- layout (host) -->
-    <section class="card host-only" data-tab="look">
+    <section class="card host-only" data-tab="layout" data-title="Layout">
       <h2>3 · Layout</h2>
+      <label>Picture shape
+        <select id="shapeSel"><option value="land">Landscape 16:9 – YouTube, Twitch, Facebook</option><option value="port">Portrait 9:16 – Shorts, TikTok, Reels</option></select>
+      </label>
       <div class="seg" id="layoutSeg">
         <button data-layout="auto" title="1 screen full, 2 side by side, 3–4 in a grid">Side by side / grid</button>
         <button data-layout="stack" title="2 screens on top of each other (3–4 in a grid)">Top / bottom</button>
@@ -226,16 +298,26 @@
           <select id="camShape"><option value="circle">Circle</option><option value="rounded">Rounded box</option><option value="off">Hide</option></select>
         </label>
         <label>Camera size <input type="range" id="camSize" min="0.15" max="0.45" step="0.01"></label>
-        <label>Smooth skin <input type="range" id="smooth" min="0" max="1" step="0.05"></label>
         <label>Title overlay <input id="titleText" maxlength="60" placeholder="optional"></label>
       </div>
+      <label>Scrolling text (ticker along the bottom) <input id="tickerText" maxlength="160" placeholder="optional – e.g. Follow for more!"></label>
       <label class="check"><input type="checkbox" id="showNames"> Show name tags</label>
       <label class="check"><input type="checkbox" id="mirrorCam"> Mirror selfie cameras</label>
+      <label class="check"><input type="checkbox" id="showClock"> Show a clock in the corner</label>
+      <label>Logo / watermark
+        <div class="row"><input type="file" id="logoFile" accept="image/*"><button id="logoClear" class="ghost sm" type="button">Remove</button></div>
+      </label>
+      <label>Logo corner
+        <select id="logoPos"><option value="tr">Top right</option><option value="tl">Top left</option><option value="br">Bottom right</option><option value="bl">Bottom left</option></select>
+      </label>
+      <label>“Be right back” text <input id="brbText" maxlength="60" placeholder="Be right back"></label>
+      <label class="check demo-check"><input type="checkbox" id="demoMode"> 👀 Show example – sample games and friends in the preview to try layouts (never on the real stream)</label>
     </section>
 
     <!-- enhancer (host) -->
-    <section class="card host-only" data-tab="look">
-      <h2>4 · Image enhancer</h2>
+    <section class="card host-only" data-tab="filter" data-title="Beauty &amp; filters">
+      <h2>4 · Beauty &amp; filters</h2>
+      <label>Smooth skin <input type="range" id="smooth" min="0" max="1" step="0.05"></label>
       <div class="seg" id="presetSeg">
         <button data-preset="off">Off</button>
         <button data-preset="auto">Auto</button>
@@ -256,7 +338,7 @@
     </section>
 
     <!-- audio (host) -->
-    <section class="card host-only" data-tab="audio">
+    <section class="card host-only" data-tab="audio" data-title="Audio mixer">
       <h2>5 · Audio mixer</h2>
       <div id="mixer"></div>
       <label class="check"><input type="checkbox" id="monitorFriend"> Hear my friends' voices here (wear headphones)</label>
@@ -264,8 +346,8 @@
     </section>
 
     <!-- go live (host) -->
-    <section class="card host-only" data-tab="live">
-      <h2>6 · Go live on YouTube</h2>
+    <section class="card host-only" data-tab="live" data-title="Where to go live">
+      <h2>6 · Go live</h2>
       <div id="ytBox" hidden>
         <div id="ytOff">
           <button id="ytConnect" class="yt-btn wide">▶ Sign in with YouTube</button>
@@ -285,6 +367,9 @@
         <select id="rtmpSel">
           <option value="rtmp://a.rtmp.youtube.com/live2">YouTube (RTMP)</option>
           <option value="rtmps://a.rtmps.youtube.com:443/live2">YouTube (secure RTMPS)</option>
+          <option value="rtmp://live.twitch.tv/app">Twitch</option>
+          <option value="rtmps://live-api-s.facebook.com:443/rtmp">Facebook Live</option>
+          <option value="rtmps://fa723fc1b171.global-contribute.live-video.net:443/app">Kick</option>
           <option value="custom">Custom RTMP server…</option>
         </select>
       </label>
@@ -292,7 +377,7 @@
       <label>Stream key</label>
       <div class="row"><input id="streamKey" type="password" autocomplete="off" spellcheck="false" placeholder="xxxx-xxxx-xxxx-xxxx-xxxx"><button id="showKey" class="ghost">Show</button></div>
       <label class="check"><input type="checkbox" id="rememberKey"> Remember key on this device</label>
-      <p class="hint">Get your key: YouTube Studio → Create → Go live → Stream → copy “Stream key”.</p>
+      <p class="hint" id="keyHint">Get your key: YouTube Studio → Create → Go live → Stream → copy “Stream key”.</p>
       </div>
       <label>Quality
         <select id="qualitySel">
@@ -302,6 +387,7 @@
           <option value="1080p60">1080p · 60 fps (9 Mbps upload)</option>
         </select>
       </label>
+      <label class="check"><input type="checkbox" id="countdownOn"> 3-2-1 countdown before going live or recording</label>
       <div class="row">
         <button id="liveBtn" class="primary wide">● Go live</button>
         <button id="stopBtn" class="danger wide" hidden>■ End stream</button>
@@ -313,7 +399,7 @@
     </section>
 
     <!-- record (host) -->
-    <section class="card host-only" data-tab="record">
+    <section class="card host-only" data-tab="record" data-title="Record a video">
       <h2>7 · Record a video <small class="muted">no YouTube needed</small></h2>
       <p class="hint">Records exactly what the preview shows – every screen, face, name tag, the enhancer and all the sound – like a screen recording. Works on its own or while you're live.</p>
       <div class="row"><button id="recFolderBtn" class="ghost wide">📁 Choose where to save</button></div>

@@ -46,6 +46,8 @@ const DEFAULTS = {
   preset: 'auto', fx: { ...PRESETS.auto },
   vol: {},
   monitorFriend: false, rtmp: 'rtmp://a.rtmp.youtube.com/live2', rtmpCustom: '',
+  vertical: false, ticker: '', clock: false, countdown: true, mode: 'live',
+  logoPos: 'tr', brbText: '',
 };
 const s = loadSettings();
 function loadSettings() {
@@ -273,6 +275,9 @@ async function afterLogin(user) {
   clearRecovery();
   me = user;
   $('#meName').textContent = user.username;
+  $('#homeName').textContent = $('#meName2').textContent = user.username;
+  $('#homeAvatar').textContent = $('#meAvatar').textContent = user.username.slice(0, 1).toUpperCase();
+  showHomeTab('home');
   setView('home');
   connectNet();
   await Promise.all([loadFriends(), loadConfig()]);
@@ -421,6 +426,9 @@ async function loadFriends() {
   renderFriends();
 }
 function renderFriends() {
+  const asks = friends.filter((f) => f.status === 'incoming').length;
+  $('#friendBadge').hidden = !asks;
+  $('#friendBadge').textContent = asks;
   const ul = $('#friendList');
   ul.innerHTML = '';
   if (!friends.length) {
@@ -498,8 +506,22 @@ function bindHome() {
       toast(err.message);
     }
   };
-  $('#openStudioBtn').onclick = startHosting;
+  $('#openStudioBtn').onclick = () => { startHosting(); setMode('live'); };
+  $('#openRecordBtn').onclick = () => { startHosting(); setMode('record'); };
+  $('#openShortsBtn').onclick = () => { startHosting(); if (!s.vertical) setShape(true); };
+  $('#openGameBtn').onclick = () => {
+    startHosting();
+    if (document.body.classList.contains('has-gc')) setMode('game');
+    else { setMode('live'); openSheet('sources'); toast('Press “Share game screen”, then pick your game.'); }
+  };
+  $('#openFriendsBtn').onclick = () => showHomeTab('friends');
+  for (const b of $$('[data-home-go]')) b.onclick = () => showHomeTab(b.dataset.homeGo);
   $('#logoutBtn').onclick = () => logout(false);
+}
+function showHomeTab(name) {
+  for (const b of $$('[data-home-go]')) b.classList.toggle('on', b.dataset.homeGo === name);
+  for (const p of $$('.home-pane')) p.classList.toggle('on', p.dataset.home === name);
+  window.scrollTo(0, 0);
 }
 function startHosting() {
   if (ROLE === 'guest') leaveStudio();
@@ -581,6 +603,7 @@ function enterStudio(role, j) {
   b.toggle('is-phonecam', IS_PHONE_CAM);
   setView('studio');
   showTab('people');
+  closeSheet();
   loadYouTube();
   if (role === 'host') {
     initHostOnce();
@@ -631,6 +654,8 @@ function leaveStudio(skipNotify) {
   renderCoTargets();
   $('#coStream').checked = false;
   stopRecording();
+  brbOn = false;
+  $('#railBrb').classList.remove('on');
   if (party && !skipNotify) nsend({ type: 'leave', party });
   for (const id of [...peers.keys()]) dropPeer(id);
   closeGuest();
@@ -649,17 +674,119 @@ function leaveStudio(skipNotify) {
 }
 // Phones show one group of studio settings at a time (the tab bar is hidden on bigger screens).
 function showTab(name) {
-  for (const b of $$('#tabBar button')) b.classList.toggle('on', b.dataset.go === name);
-  for (const c of $$('.panel > .card')) c.classList.toggle('tab-on', c.dataset.tab === name);
+  let title = '';
+  for (const c of $$('.panel > .card')) {
+    const on = c.dataset.tab === name;
+    c.classList.toggle('tab-on', on);
+    if (on && !title && getComputedStyle(c).display !== 'none') title = c.dataset.title || '';
+  }
+  for (const b of $$('[data-go]')) b.classList.toggle('on', b.dataset.go === name && document.body.classList.contains('sheet-open'));
+  $('#sheetTitle').textContent = title;
+}
+/* Phones: the preview fills the screen; a tool opens its settings in a sheet from the bottom
+   (from the right when the phone is held sideways). */
+function openSheet(name) {
+  document.body.classList.add('sheet-open');
+  showTab(name);
+  $('.panel').scrollTop = 0;
+}
+function closeSheet() {
+  document.body.classList.remove('sheet-open');
+  for (const b of $$('[data-go]')) b.classList.remove('on');
+}
+function syncRail() {
+  $('#railCam').classList.toggle('on', !!local.cam);
+  $('#railMic').classList.toggle('on', !!local.mic);
+  $('#railScreen').classList.toggle('on', !!(local.screen || local.phoneScreen));
+  $('#railShape').querySelector('span').textContent = s.vertical ? '9:16' : '16:9';
+  $('#railShape').querySelector('.shp').classList.toggle('v', !!s.vertical);
+  $('#railShape').classList.toggle('on', !!s.vertical);
+}
+
+/* LIVE / RECORD mode and the big round button */
+let mode = s.mode === 'record' ? 'record' : 'live';
+function setMode(m) {
+  const gc = document.body.classList.contains('has-gc');
+  mode = m === 'record' ? 'record' : m === 'game' && gc ? 'game' : 'live';
+  s.mode = mode;
+  saveSettings();
+  syncShutter();
+}
+function syncShutter() {
+  const busy = mode === 'live' ? !!(live || goingLive) : mode === 'game' ? gcState !== 'off' : !!recFile;
+  const b = $('#shutter');
+  b.classList.toggle('rec', mode === 'record');
+  b.classList.toggle('busy', busy);
+  b.classList.toggle('game', mode === 'game');
+  b.setAttribute('aria-label', mode === 'live' ? (busy ? 'End live stream' : 'Go live') : mode === 'game' ? (busy ? 'Stop game stream' : 'Go live with my phone game') : (busy ? 'Stop recording' : 'Start recording'));
+  for (const x of $$('#modeSwitch button')) x.classList.toggle('on', x.dataset.mode === mode);
+  let label;
+  if (mode === 'live') label = live && live.started ? `● LIVE ${$('#liveTime').textContent} · tap to end` : live || goingLive ? 'Connecting… tap to cancel' : 'Go live';
+  else if (mode === 'game') label = gcState === 'live' ? '● GAME LIVE · tap to stop' : busy ? 'Starting… tap to stop' : 'Go live with my phone game';
+  else label = recFile ? `⏺ ${$('#recTime').textContent} · ${$('#recSize').textContent} · tap to stop` : 'Record';
+  $('#shutterLabel').textContent = label;
+  $('#dockDest').hidden = mode === 'record';
+}
+let counting = null;
+function countdown() {
+  if (!s.countdown) return Promise.resolve(true);
+  if (counting) { counting(false); return Promise.resolve(false); } // second tap cancels
+  const el = $('#countdown');
+  return new Promise((done) => {
+    let n = 3, t = null;
+    const finish = (ok) => { clearTimeout(t); counting = null; el.hidden = true; done(ok); };
+    counting = finish;
+    const step = () => {
+      if (!n) return finish(true);
+      el.hidden = false;
+      el.textContent = n;
+      el.classList.remove('pop');
+      void el.offsetWidth;
+      el.classList.add('pop');
+      n--;
+      t = setTimeout(step, 1000);
+    };
+    step();
+  });
+}
+async function pressShutter() {
+  if (mode === 'live') {
+    if (goingLive) return;
+    if (live) {
+      if (!live.started || confirm('End the live stream?')) stopLive();
+      return;
+    }
+    try { checkDestination(); } catch (e) { openSheet('live'); return toast(e.message); }
+    if (await countdown()) goLive();
+  } else if (mode === 'game') {
+    if (gcState !== 'off') return gcStop();
+    try { checkDestination(); } catch (e) { openSheet('live'); return toast(e.message); }
+    if (await countdown()) gcStartHost();
+  } else {
+    if (recFile) return stopRecording();
+    if (await countdown()) toggleRecord();
+  }
+}
+function railAction(act) {
+  if (act === 'flip') return local.cam ? flipCam() : startCam();
+  if (act === 'cam') return local.cam ? stopCam() : startCam();
+  if (act === 'mic') return local.mic ? stopMic() : startMic();
+  if (act === 'screen') return local.screen || local.phoneScreen ? stopScreen() : startScreen();
+  if (act === 'shape') return setShape(!s.vertical);
+  if (act === 'brb') {
+    brbOn = !brbOn;
+    $('#railBrb').classList.toggle('on', brbOn);
+    return toast(brbOn ? '“Be right back” screen is on – viewers see it instead of you. Tap ☕ again to come back.' : 'Welcome back – you are on screen again.', 3500);
+  }
 }
 function bindStudioUI() {
-  for (const b of $$('#tabBar button')) {
-    b.onclick = () => {
-      showTab(b.dataset.go);
-      const bar = $('.topbar').getBoundingClientRect().bottom, top = $('.panel').getBoundingClientRect().top;
-      if (top < bar) scrollBy(0, top - bar - 8); // the new tab starts at its top
-    };
-  }
+  for (const b of $$('[data-go]')) b.onclick = () => (b.classList.contains('on') ? closeSheet() : openSheet(b.dataset.go));
+  for (const b of $$('[data-act]')) b.onclick = () => railAction(b.dataset.act);
+  $('#sheetClose').onclick = closeSheet;
+  $('.screen').addEventListener('click', () => { if (document.body.classList.contains('sheet-open')) closeSheet(); });
+  for (const b of $$('#modeSwitch button')) b.onclick = () => setMode(b.dataset.mode);
+  $('#shutter').onclick = pressShutter;
+  syncShutter();
   $('#leaveBtn').onclick = () => {
     if (live && !confirm('You are live. End the stream and leave the studio?')) return;
     leaveStudio();
@@ -784,12 +911,28 @@ async function startCam() {
     const settings = local.cam.getVideoTracks()[0].getSettings();
     if (settings.facingMode) local.facing = settings.facingMode === 'environment' ? 'environment' : 'user';
     attach(localCamEl, local.cam.getVideoTracks());
+    setupCamExtras(local.cam.getVideoTracks()[0]);
   } catch (e) {
     toast('Could not open the camera: ' + (e.name === 'NotAllowedError' ? 'permission was denied.' : e.message));
   }
   sourcesChanged();
 }
+// phones: zoom and flashlight when the camera supports them
+function setupCamExtras(track) {
+  const caps = (track.getCapabilities && track.getCapabilities()) || {};
+  const z = caps.zoom;
+  $('#zoomRow').hidden = !(z && z.max > z.min);
+  if (z && z.max > z.min) {
+    const el = $('#camZoom');
+    el.min = z.min; el.max = Math.min(z.max, 10); el.step = z.step || 0.1; el.value = z.min;
+    el.oninput = () => track.applyConstraints({ advanced: [{ zoom: parseFloat(el.value) }] }).catch(() => {});
+  }
+  $('#torchRow').hidden = !caps.torch;
+  $('#camTorch').checked = false;
+  $('#camTorch').onchange = (e) => track.applyConstraints({ advanced: [{ torch: e.target.checked }] }).catch(() => toast('The flashlight could not be turned on.'));
+}
 function stopCam() {
+  $('#zoomRow').hidden = $('#torchRow').hidden = true;
   stopStream(local.cam);
   local.cam = null;
   attach(localCamEl, []);
@@ -832,6 +975,7 @@ function sourcesChanged() {
   else setState('#screenState', !!local.screen, local.screen && !local.screen.getAudioTracks().length ? 'on · no sound' : 'on · with sound');
   setState('#camState', !!local.cam, local.facing === 'environment' ? 'on · back' : 'on');
   setState('#micState', !!local.mic);
+  syncRail();
   if (ROLE === 'guest') { syncGuestTracks(); updateGuestStage(); }
   if (ROLE === 'host') renderPeople();
   refreshDevices();
@@ -1225,6 +1369,7 @@ function renderPeople() {
   const box = $('#people');
   if (!box || ROLE !== 'host') return;
   $('#peopleCount').textContent = `${people.size}/10`;
+  $('#dockPeople').textContent = people.size > 1 ? `Guests ${people.size - 1}` : 'Invite';
   if (!party) { box.innerHTML = '<p class="muted">Connecting to the server…</p>'; return; }
   const empty = box.querySelector('.muted');
   if (empty) empty.remove();
@@ -1321,9 +1466,11 @@ let programStream = null;
 
 function sizeCanvases() {
   const q = QUALITY[s.quality];
-  comp.width = out.width = q.w;
-  comp.height = out.height = q.h;
-  if (gl) { glCanvas.width = q.w; glCanvas.height = q.h; gl.viewport(0, 0, q.w, q.h); }
+  const [w, h] = s.vertical ? [q.h, q.w] : [q.w, q.h];
+  comp.width = out.width = w;
+  comp.height = out.height = h;
+  if (gl) { glCanvas.width = w; glCanvas.height = h; gl.viewport(0, 0, w, h); }
+  document.body.classList.toggle('portrait-out', !!s.vertical);
 }
 function programTrack() { return programStream.getVideoTracks()[0]; }
 
@@ -1347,6 +1494,7 @@ function drawMedia(el, x, y, w, h, fit, mirror) {
 function nameTag(text, x, y, k, color, alignRight, scale = 1) {
   cx.save();
   cx.font = `700 ${Math.round(18 * k * scale)}px system-ui, "Segoe UI", sans-serif`;
+  cx.textAlign = 'left';
   const ph = 32 * k * scale, pw = cx.measureText(text).width + 30 * k * scale;
   if (alignRight) x -= pw;
   pathRound(x, y, pw, ph, ph / 2);
@@ -1429,7 +1577,7 @@ function drawFace(cam, x, y, w, h, k, color) {
   cx.restore();
 }
 function faceSize(k) {
-  const h = comp.height * s.camSize;
+  const h = Math.min(comp.width, comp.height) * s.camSize;
   return [s.camShape === 'circle' ? h : (h * 4) / 3, h];
 }
 function drawTitle(text, k) {
@@ -1452,17 +1600,18 @@ function screenRects(n, W, H, k) {
   const full = [0, 0, W, H];
   if (n <= 1) return [{ r: full }];
   if (s.layout === 'spotlight') {
-    const iw = W * 0.24, ih = (iw * 9) / 16, m = 20 * k;
+    const iw = W * (H > W ? 0.42 : 0.24), ih = (iw * 9) / 16, m = 20 * k;
     const out = [{ r: full }];
     for (let i = 1; i < n; i++) out.push({ r: [W - iw - m, m + (i - 1) * (ih + m * 0.6), iw, ih], inset: true });
     return out;
   }
   if (n === 2) {
-    return s.layout === 'stack'
+    return s.layout === 'stack' || H > W
       ? [{ r: [0, 0, W, H / 2] }, { r: [0, H / 2, W, H / 2] }]
       : [{ r: [0, 0, W / 2, H] }, { r: [W / 2, 0, W / 2, H] }];
   }
   const g = [{ r: [0, 0, W / 2, H / 2] }, { r: [W / 2, 0, W / 2, H / 2] }];
+  if (H > W) return Array.from({ length: n }, (_, i) => ({ r: [0, (i * H) / n, W, H / n] })); // portrait: one above the other
   if (n === 3) g.push({ r: [W / 4, H / 2, W / 2, H / 2] });
   else g.push({ r: [0, H / 2, W / 2, H / 2] }, { r: [W / 2, H / 2, W / 2, H / 2] });
   return g;
@@ -1553,8 +1702,31 @@ function demoFace(p) {
   return c;
 }
 
+let brbOn = false;
+function drawBrb(W, H, k) {
+  const g = cx.createLinearGradient(0, 0, W, H);
+  g.addColorStop(0, '#2a0f3d');
+  g.addColorStop(0.5, '#141a3a');
+  g.addColorStop(1, '#0b2a33');
+  cx.fillStyle = g;
+  cx.fillRect(0, 0, W, H);
+  const t = performance.now() / 1000;
+  cx.save();
+  cx.textAlign = 'center';
+  cx.textBaseline = 'middle';
+  cx.font = `${Math.round(90 * k)}px system-ui, sans-serif`;
+  cx.fillText('☕', W / 2, H / 2 - 90 * k + Math.sin(t * 2) * 8 * k);
+  cx.fillStyle = '#fff';
+  cx.font = `800 ${Math.round(52 * k)}px system-ui, "Segoe UI", sans-serif`;
+  cx.fillText(s.brbText || 'Be right back', W / 2, H / 2 + 20 * k);
+  cx.fillStyle = 'rgba(255,255,255,.6)';
+  cx.font = `500 ${Math.round(22 * k)}px system-ui, "Segoe UI", sans-serif`;
+  cx.fillText('The stream continues in a moment' + '.'.repeat(1 + (Math.floor(t * 2) % 3)), W / 2, H / 2 + 74 * k);
+  cx.restore();
+}
 function frame() {
-  const W = comp.width, H = comp.height, k = H / 720;
+  const W = comp.width, H = comp.height, k = Math.min(W, H) / 720;
+  if (brbOn) { drawBrb(W, H, k); overlays(k); return; }
   cx.fillStyle = '#0b0d12';
   cx.fillRect(0, 0, W, H);
 
@@ -1563,7 +1735,8 @@ function frame() {
   const cast = demoOn ? [...people.values(), ...demoPeople()] : [...people.values()];
   const onAirScreens = demoOn
     ? [...screensOnAir(), ...demoPeople().filter((p) => p.air.screen)]
-    : screensOnAir();
+    // my own empty screen slot is left out, so with only my camera on it fills the picture (camera mode)
+    : screensOnAir().filter((p) => p.key !== 'me' || hasScreen(p));
   const screens = onAirScreens.slice(0, MAX_SCREENS);
   const faces = cast.filter((p) => p.air.face)
     .map((p) => ({ p, cam: camOf(p) || (demoOn ? { el: demoFace(p), mirror: false } : null) }))
@@ -1573,33 +1746,38 @@ function frame() {
   if (!screens.length) {
     // no game screens: everyone's faces as a video-call grid
     if (faces.length) {
-      const n = faces.length, cols = [1, 2, 3, 2, 3, 3, 4, 4, 3, 5][n - 1] || 5, rows = Math.ceil(n / cols);
-      const gap = 12 * k, cw = (W - gap * (cols + 1)) / cols, rh = (H - gap * (rows + 1)) / rows;
+      const n = faces.length, cols = (H > W ? [1, 1, 1, 2, 2, 2, 2, 2, 3, 3] : [1, 2, 3, 2, 3, 3, 4, 4, 3, 5])[n - 1] || 5, rows = Math.ceil(n / cols);
+      const gap0 = n === 1 ? 0 : 12 * k; // one camera: edge to edge, like a camera app
+      const gap = gap0, cw = (W - gap * (cols + 1)) / cols, rh = (H - gap * (rows + 1)) / rows;
       faces.forEach((f, i) => {
         const r = Math.floor(i / cols), c = i % cols;
         const inRow = Math.min(cols, n - r * cols);
         const x = gap + c * (cw + gap) + ((cols - inRow) * (cw + gap)) / 2, y = gap + r * (rh + gap);
         cx.save();
-        pathRound(x, y, cw, rh, 16 * k);
+        pathRound(x, y, cw, rh, n === 1 ? 0 : 16 * k);
         cx.clip();
         drawMedia(f.cam.el, x, y, cw, rh, 'cover', f.cam.mirror);
         cx.restore();
-        cx.save();
-        pathRound(x, y, cw, rh, 16 * k);
-        cx.lineWidth = 3 * k;
-        cx.strokeStyle = f.p.color;
-        cx.stroke();
-        cx.restore();
+        if (n > 1) {
+          cx.save();
+          pathRound(x, y, cw, rh, 16 * k);
+          cx.lineWidth = 3 * k;
+          cx.strokeStyle = f.p.color;
+          cx.stroke();
+          cx.restore();
+        }
         if (s.names) nameTag(f.p.name, x + 12 * k, y + rh - 44 * k, k, f.p.color, false, 0.85);
       });
     } else {
+      cx.save();
       cx.fillStyle = 'rgba(255,255,255,.5)';
       cx.textAlign = 'center';
       cx.textBaseline = 'middle';
       cx.font = `600 ${Math.round(26 * k)}px system-ui, "Segoe UI", sans-serif`;
-      cx.fillText('Nothing on air – turn on a 🖥 screen or 🙂 face', W / 2, H / 2);
+      cx.fillText(H > W ? 'Turn on your 📷 camera' : 'Nothing on air – turn on a 🖥 screen or 🙂 face', W / 2, H / 2);
+      cx.restore();
     }
-    if (s.title) drawTitle(s.title, k);
+    overlays(k);
     return;
   }
 
@@ -1617,7 +1795,7 @@ function frame() {
   }
   tiles.filter((t) => t.inset).forEach((t) => drawPov(t, k));
 
-  if (s.camShape === 'off') { if (s.title) drawTitle(s.title, k); return; }
+  if (s.camShape === 'off') { overlays(k); return; }
   // faces: in the corner of their own big tile, everyone else in a row along the bottom
   const [fw0, fh0] = faceSize(k);
   const m = 18 * k;
@@ -1656,7 +1834,85 @@ function frame() {
       x += fw + m * 0.6;
     }
   }
+  overlays(k);
+}
+// text on top of everything: title, scrolling ticker, clock
+function overlays(k) {
   if (s.title) drawTitle(s.title, k);
+  if (s.ticker) drawTicker(s.ticker, k);
+  if (s.clock) drawClock(k);
+  if (logoImg) drawLogo(k);
+}
+let logoImg = null;
+function loadLogo() {
+  const url = localStorage.getItem('asura.logo');
+  if (!url) { logoImg = null; return; }
+  const img = new Image();
+  img.onload = () => { logoImg = img; };
+  img.src = url;
+}
+function drawLogo(k) {
+  const W = comp.width, H = comp.height, m = 16 * k;
+  const h = 70 * k, w = Math.min(h * (logoImg.width / logoImg.height), W * 0.3);
+  const right = s.logoPos[1] === 'r', bottom = s.logoPos[0] === 'b';
+  const x = right ? W - w - m : m;
+  const y = bottom ? H - h - m - (s.ticker ? 40 * k : 0) : m + (s.clock && right && !bottom ? 40 * k : 0);
+  cx.save();
+  cx.globalAlpha = 0.92;
+  cx.drawImage(logoImg, x, y, w, h);
+  cx.restore();
+}
+// shrink the picked image so it fits in local storage
+function setLogoFile(file) {
+  if (!file) return;
+  const img = new Image();
+  img.onload = () => {
+    const sc = Math.min(1, 256 / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * sc);
+    c.height = Math.round(img.height * sc);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    try { localStorage.setItem('asura.logo', c.toDataURL('image/png')); } catch { return toast('That image is too big.'); }
+    URL.revokeObjectURL(img.src);
+    loadLogo();
+    toast('Logo added to the stream.', 2500);
+  };
+  img.onerror = () => toast('That file is not an image.');
+  img.src = URL.createObjectURL(file);
+}
+let tickerX = null, tickerLast = 0;
+function drawTicker(text, k) {
+  const W = comp.width, H = comp.height, bh = 40 * k, y = H - bh;
+  cx.save();
+  cx.fillStyle = 'rgba(8,10,16,.78)';
+  cx.fillRect(0, y, W, bh);
+  cx.fillStyle = '#ff3d57';
+  cx.fillRect(0, y, W, 3 * k);
+  cx.font = `700 ${Math.round(20 * k)}px system-ui, "Segoe UI", sans-serif`;
+  cx.textBaseline = 'middle';
+  cx.fillStyle = '#fff';
+  const item = text + '     •     ', iw = cx.measureText(item).width;
+  const now = performance.now();
+  if (tickerX === null || now - tickerLast > 1000) { tickerX = W * 0.3; tickerLast = now; }
+  tickerX -= ((now - tickerLast) / 1000) * 110 * k; // about 110 px a second at 720p
+  tickerLast = now;
+  if (tickerX < -iw) tickerX += iw;
+  for (let x = tickerX; x < W; x += iw) cx.fillText(item, x, y + bh / 2 + 1.5 * k);
+  cx.restore();
+}
+function drawClock(k) {
+  const t = new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+  cx.save();
+  cx.font = `700 ${Math.round(18 * k)}px system-ui, "Segoe UI", sans-serif`;
+  const pw = cx.measureText(t).width + 22 * k, ph = 32 * k, x = comp.width - pw - 14 * k, y = 14 * k;
+  pathRound(x, y, pw, ph, 8 * k);
+  cx.fillStyle = 'rgba(8,10,16,.7)';
+  cx.fill();
+  cx.fillStyle = '#fff';
+  cx.textAlign = 'center';
+  cx.textBaseline = 'middle';
+  cx.fillText(t, x + pw / 2, y + ph / 2 + k);
+  cx.restore();
 }
 
 /* ------------------------------------------------------------------ image enhancer (WebGL) */
@@ -1824,6 +2080,7 @@ function meters() {
 function everySecond() {
   if (live && live.started) $('#liveTime').textContent = fmtTime(Date.now() - live.started);
   recTick();
+  if (ROLE === 'host') syncShutter();
 }
 
 /* ------------------------------------------------------------------ go live */
@@ -1841,7 +2098,7 @@ function checkDestination() {
     if (!ytState.connected) throw new Error('Press “Sign in with YouTube” first (or tick “Use a stream key instead”).');
     return;
   }
-  if (!$('#streamKey').value.trim()) { $('#streamKey').focus(); throw new Error('Paste your YouTube stream key first.'); }
+  if (!$('#streamKey').value.trim()) { throw new Error('Paste your stream key first (or sign in with YouTube).'); }
   const rtmp = $('#rtmpSel').value === 'custom' ? $('#rtmpCustom').value.trim() : $('#rtmpSel').value;
   if (!rtmp) throw new Error('Enter the RTMP server address.');
 }
@@ -1916,12 +2173,12 @@ async function goLive() {
         live.started = Date.now();
         setLiveUI('live');
         $('#watchLink').hidden = !watchUrl;
-        toast('You are live! YouTube shows it in ~15 seconds.');
+        toast('You are live! Viewers see it in about 15 seconds.');
       }
       const slow = (m.speed !== null && m.speed < 0.95) || ws.bufferedAmount > 4e6;
       const st = $('#stats');
       st.className = 'stats host-only ' + (slow ? 'bad' : 'live');
-      st.textContent = `LIVE · ${Math.round(m.fps || 0)} fps · ${Math.round(m.kbps || 0)} kbps` +
+      st.textContent = `LIVE · ${Math.round(m.fps || 0)} fps` + (m.kbps ? ` · ${Math.round(m.kbps)} kbps` : '') +
         (slow ? ' · ⚠ falling behind – pick a lower quality or close other apps' : ' · healthy');
     } else if (m.type === 'ended' || m.type === 'error') {
       if (live && !live.stopping) {
@@ -1952,9 +2209,10 @@ function endLive() {
   setLiveUI('off');
 }
 function setLiveUI(state) {
+  setTimeout(syncShutter);
   $('#liveBtn').hidden = state !== 'off';
   $('#stopBtn').hidden = state === 'off';
-  $('#stopBtn').textContent = state === 'starting' ? 'Connecting to YouTube… (cancel)' : '■ End stream';
+  $('#stopBtn').textContent = state === 'starting' ? 'Connecting… (cancel)' : '■ End stream';
   $('#livePill').hidden = state !== 'live';
   $('#liveTime').textContent = '0:00';
   if (state === 'off') $('#watchLink').hidden = true;
@@ -1962,7 +2220,7 @@ function setLiveUI(state) {
   $('#qualitySel').disabled = state !== 'off' || !!recFile;
   $('#streamKey').disabled = $('#rtmpSel').disabled = $('#rtmpCustom').disabled = state !== 'off';
   if (state === 'off') { $('#stats').className = 'stats host-only'; $('#stats').textContent = 'Preview · not live'; }
-  if (state === 'starting') $('#stats').textContent = 'Connecting to YouTube…';
+  if (state === 'starting') $('#stats').textContent = 'Connecting…';
 }
 
 /* ------------------------------------------------------------------ record a video
@@ -2063,7 +2321,8 @@ async function openRecSink(name, mime) {
     try { await PHONE_FS.requestPermissions(); } catch {}
     await PHONE_FS.writeFile({ ...opt, data: '', recursive: true });
     let chain = Promise.resolve();
-    const b64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1] || ''); r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
+    // the file type can contain commas (codecs=avc1…,mp4a…), so cut at "base64," and not at the first comma
+    const b64 = (blob) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => { const u = String(r.result), i = u.indexOf('base64,'); res(i < 0 ? '' : u.slice(i + 7)); }; r.onerror = () => rej(r.error); r.readAsDataURL(blob); });
     return {
       where: 'Documents › Asura Streaming',
       write: (blob) => { chain = chain.then(async () => PHONE_FS.appendFile({ ...opt, data: await b64(blob) })); return chain; },
@@ -2162,6 +2421,7 @@ function stopRecording() {
   if (recFile && recFile.rec.state !== 'inactive') recFile.rec.stop();
 }
 function setRecUI(on) {
+  setTimeout(syncShutter);
   $('#recPill').hidden = !on;
   $('#recStatus').hidden = !on;
   $('#recTime').textContent = $('#recClock').textContent = '0:00';
@@ -2211,6 +2471,26 @@ function setQuality(q) {
   }
   stopStream(old);
   startTicker();
+}
+
+function setShape(vertical) {
+  if (live || recFile) { $('#shapeSel').value = s.vertical ? 'port' : 'land'; return toast('Stop streaming/recording before changing the picture shape.'); }
+  s.vertical = !!vertical;
+  $('#shapeSel').value = s.vertical ? 'port' : 'land';
+  setQuality(s.quality);
+  syncRail();
+  toast(s.vertical ? 'Portrait 9:16 – for Shorts, TikTok and Reels' : 'Landscape 16:9', 2500);
+}
+const KEY_HINTS = {
+  'live.twitch.tv': 'Get your key: Twitch → Creator Dashboard → Settings → Stream → copy “Primary Stream key”.',
+  'facebook.com': 'Get your key: Facebook → Live video → Streaming software → copy “Stream key”.',
+  'live-video.net': 'Get your key: Kick → Creator Dashboard → Settings → Stream URL & Key → copy “Stream Key”.',
+  custom: 'Paste the server address and stream key from your streaming service.',
+};
+function renderKeyHint() {
+  const v = $('#rtmpSel').value;
+  const k = Object.keys(KEY_HINTS).find((x) => v === x || v.includes(x));
+  $('#keyHint').textContent = k ? KEY_HINTS[k] : 'Get your key: YouTube Studio → Create → Go live → Stream → copy “Stream key”.';
 }
 
 /* ------------------------------------------------------------------ Sign in with YouTube */
@@ -2281,6 +2561,7 @@ const coStreamers = new Map(); // userId -> username (host view)
 
 function setGcUI(state, text) {
   gcState = state;
+  setTimeout(syncShutter);
   const busy = state !== 'off';
   $('#gcStart').hidden = busy;
   $('#gcStop').hidden = !busy || gcRole !== 'host';
@@ -2439,8 +2720,14 @@ function syncFxUI() {
 }
 function syncHostUI() {
   $$('#layoutSeg button').forEach((b) => b.classList.toggle('on', b.dataset.layout === s.layout));
-  $$('#presetSeg button').forEach((b) => b.classList.toggle('on', b.dataset.preset === s.preset));
+  $$('[data-preset]').forEach((b) => b.classList.toggle('on', b.dataset.preset === s.preset));
   $('#fitSel').value = s.fit;
+  $('#shapeSel').value = s.vertical ? 'port' : 'land';
+  $('#tickerText').value = s.ticker;
+  $('#brbText').value = s.brbText;
+  $('#logoPos').value = s.logoPos;
+  $('#showClock').checked = !!s.clock;
+  $('#countdownOn').checked = !!s.countdown;
   $('#camShape').value = s.camShape;
   $('#camSize').value = s.camSize;
   $('#smooth').value = s.smooth;
@@ -2453,7 +2740,7 @@ function syncHostUI() {
 }
 function bindHostUI() {
   $$('#layoutSeg button').forEach((b) => (b.onclick = () => { s.layout = b.dataset.layout; saveSettings(); syncHostUI(); }));
-  $$('#presetSeg button').forEach((b) => (b.onclick = () => {
+  $$('[data-preset]').forEach((b) => (b.onclick = () => {
     s.preset = b.dataset.preset;
     if (PRESETS[s.preset]) s.fx = { ...PRESETS[s.preset] };
     saveSettings();
@@ -2462,7 +2749,7 @@ function bindHostUI() {
   $$('[data-fx]').forEach((inp) => (inp.oninput = () => {
     s.fx[inp.dataset.fx] = parseFloat(inp.value);
     if (s.preset === 'off') s.preset = 'custom';
-    $$('#presetSeg button').forEach((b) => b.classList.toggle('on', b.dataset.preset === s.preset));
+    $$('[data-preset]').forEach((b) => b.classList.toggle('on', b.dataset.preset === s.preset));
     inp.parentElement.querySelector('output').textContent = (+inp.value).toFixed(2);
     saveSettings();
   }));
@@ -2475,6 +2762,15 @@ function bindHostUI() {
   bind('#camSize', 'camSize', 'input', (el) => parseFloat(el.value));
   bind('#smooth', 'smooth', 'input', (el) => parseFloat(el.value));
   bind('#titleText', 'title');
+  bind('#tickerText', 'ticker');
+  bind('#brbText', 'brbText');
+  bind('#logoPos', 'logoPos', 'change');
+  $('#logoFile').onchange = (e) => setLogoFile(e.target.files[0]);
+  $('#logoClear').onclick = () => { localStorage.removeItem('asura.logo'); $('#logoFile').value = ''; loadLogo(); };
+  loadLogo();
+  bind('#showClock', 'clock', 'change', (el) => el.checked);
+  bind('#countdownOn', 'countdown', 'change', (el) => el.checked);
+  $('#shapeSel').onchange = (e) => setShape(e.target.value === 'port');
   bind('#showNames', 'names', 'change', (el) => el.checked);
   bind('#mirrorCam', 'mirror', 'change', (el) => el.checked);
   $('#monitorFriend').onchange = (e) => {
@@ -2514,7 +2810,8 @@ function bindHostUI() {
   $('#rtmpSel').value = [...$('#rtmpSel').options].some((o) => o.value === s.rtmp) ? s.rtmp : DEFAULTS.rtmp;
   $('#rtmpCustom').value = s.rtmpCustom;
   $('#rtmpCustom').hidden = $('#rtmpSel').value !== 'custom';
-  $('#rtmpSel').onchange = () => { s.rtmp = $('#rtmpSel').value; $('#rtmpCustom').hidden = s.rtmp !== 'custom'; saveSettings(); };
+  $('#rtmpSel').onchange = () => { s.rtmp = $('#rtmpSel').value; $('#rtmpCustom').hidden = s.rtmp !== 'custom'; saveSettings(); renderKeyHint(); };
+  renderKeyHint();
   $('#rtmpCustom').oninput = () => { s.rtmpCustom = $('#rtmpCustom').value; saveSettings(); };
   $('#qualitySel').onchange = (e) => setQuality(e.target.value);
   $('#liveBtn').onclick = goLive;
