@@ -26,6 +26,7 @@
   <div class="spacer"></div>
   <div id="recPill" class="rec-pill" hidden>REC <span id="recTime">0:00</span></div>
   <div id="livePill" class="live-pill" hidden><span class="blink"></span>LIVE <span id="liveTime">0:00</span></div>
+  <button id="helpTopBtn" class="ghost sm view-studio-only" title="How to use">❔ Help</button>
   <button id="leaveBtn" class="ghost sm view-studio-only" aria-label="Leave studio"><span class="lbl-long">← Leave studio</span><span class="lbl-short">✕</span></button>
   <div class="me view-home-only"><span class="dot ok"></span><b id="meName"></b></div>
 </header>
@@ -52,7 +53,7 @@
       <button id="recSubmit" class="primary wide" type="submit">Recover my account</button>
       <p class="hint">You got the recovery code when you created your account, or the first time you logged in after this update.</p>
     </form>
-    <p class="footer-links"><a href="privacy.html">Privacy Policy &amp; Terms</a></p>
+    <p class="footer-links"><a href="help.html">📖 How it works</a> · <a href="privacy.html">Privacy Policy &amp; Terms</a></p>
   </section>
 </main>
 
@@ -78,11 +79,12 @@
       <h2>In the studio</h2>
       <ul>
         <li><i>✨</i>Beauty &amp; filters – smooth skin, Auto, Vivid, Night, Cinematic</li>
-        <li><i>🧩</i>Layouts – side by side, top/bottom, spotlight, video-call grid</li>
+        <li><i>🧩</i>Layouts – side by side, top/bottom, spotlight, ✋ Free (drag &amp; resize)</li>
         <li><i>📝</i>Text, scrolling ticker, clock and your logo on the stream</li>
         <li><i>🎚️</i>Audio mixer for every voice and game sound</li>
         <li><i>☕</i>“Be right back” screen while you take a break</li>
       </ul>
+      <a class="help-link" href="help.html">📖 How to use – every feature, step by step ›</a>
     </section>
   </div>
 
@@ -119,6 +121,7 @@
       <h2>Use this device as a camera</h2>
       <p class="hint">Want your phone's selfie camera in the stream? Log in on the phone with the same account. When your computer's studio presses <b>“Add my phone camera”</b>, the phone asks you to join.</p>
     </section>
+    <a class="card help-card" href="help.html"><i>📖</i><div><b>How to use</b><small>Every feature, step by step</small></div><span>›</span></a>
     <p class="footer-links"><a href="privacy.html">Privacy Policy &amp; Terms</a></p>
   </div>
 
@@ -145,7 +148,7 @@
       <button data-act="flip" title="Switch between front and back camera"><i>⟲</i><span>Flip</span></button>
       <button data-act="cam" id="railCam" title="Camera on/off"><i>📷</i><span>Camera</span></button>
       <button data-act="mic" id="railMic" class="not-phonecam" title="Mic on/off"><i>🎙️</i><span>Mic</span></button>
-      <button data-act="screen" id="railScreen" class="screen-only not-phonecam" title="Share game screen on/off"><i>🎮</i><span>Screen</span></button>
+      <button data-act="screen" id="railScreen" class="screen-only" title="Share game screen on/off"><i>🎮</i><span>Screen</span></button>
       <button data-go="filter" class="host-only" title="Beauty and filters"><i>✨</i><span>Beauty</span></button>
       <button data-go="layout" class="host-only" title="Layout, cameras, text"><i>🧩</i><span>Layout</span></button>
       <button data-act="shape" id="railShape" class="host-only" title="Landscape 16:9 or portrait 9:16"><i><b class="shp"></b></i><span>16:9</span></button>
@@ -223,7 +226,7 @@
         <button id="gcStop" class="danger wide" hidden>■ Stop stream</button>
       </div>
       <a id="gcWatch" class="watch" href="#" target="_blank" rel="noopener" hidden>Open my live stream on YouTube ↗</a>
-      <p class="hint" id="gcStatus">Uses the YouTube settings in “Go live on YouTube” below. After it starts, open your game – the notification has a Stop button.</p>
+      <p class="hint" id="gcStatus">Goes to the service you picked in “Where to go live”. After it starts, open your game – the notification has a Stop button.</p>
     </section>
 
     <!-- party (guest) -->
@@ -244,7 +247,7 @@
       </div>
       <div class="not-phonecam sub">
         <label class="check"><input type="checkbox" id="coStream"> Also go live on my YouTube channel</label>
-        <button id="guestYtConnect" class="yt-btn wide" hidden>▶ Sign in with YouTube</button>
+        <button id="guestYtConnect" class="yt-btn wide" hidden><b class="g-mark">G</b> Sign in with Google</button>
         <p class="hint" id="coStatus">Your viewers can watch the same stream on your own channel. No channel? Leave this off – you still appear in the host's stream.</p>
       </div>
     </section>
@@ -253,7 +256,7 @@
     <section class="card" data-tab="sources" data-title="My sources">
       <h2><span class="host-only">2 · </span>My sources</h2>
 
-      <div class="src not-phonecam">
+      <div class="src">
         <div class="src-head"><strong>🎮 Game screen</strong><span class="state" id="screenState">off</span></div>
         <div class="screen-only">
           <div class="row"><button id="screenBtn" class="wide">Share game screen</button><button id="screenStop" class="ghost">Stop</button></div>
@@ -407,7 +410,7 @@
       </div>
       <p id="coTargets" class="hint co-targets" hidden></p>
       <a id="watchLink" class="watch" href="#" target="_blank" rel="noopener" hidden>Open my live stream on YouTube ↗</a>
-      <p class="hint">The stream shows on YouTube about 10–20 seconds after you start.</p>
+      <p class="hint">Viewers see the stream about 10–20 seconds after you start.</p>
       <pre id="liveLog" class="log" hidden></pre>
     </section>
 
@@ -466,5 +469,8 @@
 <div id="toast" class="toast" role="status"></div>
 <script src="mp4fix.js"></script>
 <script src="app.js"></script>
+<div id="helpOverlay" class="help-overlay" hidden>
+  <iframe id="helpFrame" title="How to use Asura Streaming"></iframe>
+</div>
 </body>
 </html>

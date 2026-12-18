@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0a0c11">
+<title>Asura Streaming – How to use</title>
+<link rel="icon" href="icon.svg">
+<style>
+  :root { --bg: #0a0c11; --card: #141824; --line: #ffffff14; --txt: #e9edf5; --dim: #9aa3b8; --acc: #ff3b5c; --acc2: #8a5cff; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--txt); font: 15px/1.6 system-ui, "Segoe UI", Roboto, sans-serif; }
+  header { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: calc(10px + env(safe-area-inset-top)) 16px 10px; background: #0a0c11ee; backdrop-filter: blur(10px); border-bottom: 1px solid var(--line); }
+  header a.back { color: var(--txt); text-decoration: none; font-size: 15px; padding: 6px 12px; border-radius: 999px; background: #ffffff12; }
+  header b { font-size: 17px; }
+  main { max-width: 820px; margin: 0 auto; padding: 18px 16px calc(60px + env(safe-area-inset-bottom)); }
+  .hero { border-radius: 22px; padding: 22px 20px; background: linear-gradient(135deg, #ff3b5c, #c2185b 45%, #6a3df0); margin-bottom: 18px; }
+  .hero h1 { margin: 0 0 6px; font-size: 26px; line-height: 1.2; }
+  .hero p { margin: 0; color: #fff; opacity: .92; }
+  nav.toc { display: flex; flex-wrap: wrap; gap: 8px; margin: 0 0 18px; }
+  nav.toc a { color: var(--txt); text-decoration: none; font-size: 13px; padding: 7px 12px; border-radius: 999px; background: #ffffff10; border: 1px solid var(--line); }
+  section { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 18px 18px 8px; margin-bottom: 16px; scroll-margin-top: 70px; }
+  h2 { margin: 0 0 10px; font-size: 19px; }
+  h3 { margin: 18px 0 6px; font-size: 16px; color: #fff; }
+  p, li { color: #c9d0de; }
+  ol, ul { padding-left: 22px; margin: 6px 0 12px; }
+  li { margin: 4px 0; }
+  b { color: #fff; }
+  .k { display: inline-block; padding: 0 8px; border-radius: 8px; background: #ffffff14; border: 1px solid #ffffff22; color: #fff; font-weight: 600; white-space: nowrap; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px; margin: 8px 0 14px; }
+  .f { background: #ffffff08; border: 1px solid var(--line); border-radius: 14px; padding: 12px; }
+  .f b { display: block; margin-bottom: 2px; }
+  .f span { color: var(--dim); font-size: 13.5px; }
+  table { width: 100%; border-collapse: collapse; margin: 6px 0 14px; font-size: 14px; }
+  td, th { text-align: left; vertical-align: top; padding: 8px 6px; border-bottom: 1px solid var(--line); }
+  th { color: var(--dim); font-weight: 600; }
+  td:first-child { white-space: nowrap; }
+  .tip { border-left: 3px solid var(--acc2); background: #8a5cff14; padding: 10px 12px; border-radius: 0 12px 12px 0; margin: 10px 0 14px; color: #d9d2ff; }
+  .warn { border-left: 3px solid #ffb020; background: #ffb02014; padding: 10px 12px; border-radius: 0 12px 12px 0; margin: 10px 0 14px; color: #ffe3b0; }
+  pre { background: #0b0e15; border: 1px solid var(--line); border-radius: 12px; padding: 12px; overflow-x: auto; font-size: 12.5px; line-height: 1.45; color: #cfd6e6; }
+  a { color: #8fb6ff; }
+  footer { text-align: center; color: var(--dim); font-size: 13px; margin-top: 24px; }
+</style>
+</head>
+<body>
+<header><a class="back" href="./" id="backLink">← Back</a><b>How to use Asura Streaming</b></header>
+<main>
+
+<div class="hero">
+  <h1>Go live or record – alone or with friends</h1>
+  <p>Your games, your camera, your friends' games and cameras, in one picture. Live to YouTube, Twitch, Facebook, Kick or any RTMP service – or just record a video.</p>
+</div>
+
+<nav class="toc">
+  <a href="#features">Features</a>
+  <a href="#start">Getting started</a>
+  <a href="#home">Home screen</a>
+  <a href="#studio">The studio</a>
+  <a href="#live">Go live</a>
+  <a href="#record">Record</a>
+  <a href="#friends">Play with friends</a>
+  <a href="#layout">Layouts</a>
+  <a href="#look">Filters &amp; extras</a>
+  <a href="#audio">Sound</a>
+  <a href="#game">GAME mode</a>
+  <a href="#account">Account</a>
+  <a href="#problems">Problems?</a>
+</nav>
+
+<section id="features">
+  <h2>✨ What you can do</h2>
+  <div class="grid">
+    <div class="f"><b>🔴 Go live</b><span>YouTube (Sign in with Google), Twitch, Facebook, Kick or any RTMP server.</span></div>
+    <div class="f"><b>⏺ Record</b><span>Save the same picture as a video on your phone or computer – nothing goes online.</span></div>
+    <div class="f"><b>👥 Play together</b><span>Up to 10 people in one studio. Everyone's game, face and voice – you choose who is on screen.</span></div>
+    <div class="f"><b>✋ Free layout</b><span>Drag and resize every game screen yourself. Or use side by side, top/bottom, spotlight.</span></div>
+    <div class="f"><b>🎮 Phone games</b><span>Share your Android phone's game (with game sound) into the studio, or stream it straight from the phone.</span></div>
+    <div class="f"><b>📱 Phone as camera</b><span>Use your phone's camera next to your computer's studio.</span></div>
+    <div class="f"><b>✨ Beauty &amp; filters</b><span>Smooth skin and looks: Auto, Vivid, Night, Cinematic.</span></div>
+    <div class="f"><b>▯ Shorts 9:16</b><span>Vertical picture for YouTube Shorts, TikTok and Reels.</span></div>
+    <div class="f"><b>☕ Be right back</b><span>One tap shows a "Be right back" screen instead of you.</span></div>
+    <div class="f"><b>📝 Text on stream</b><span>Title, scrolling ticker, clock and your own logo.</span></div>
+    <div class="f"><b>🎚 Audio mixer</b><span>Volume for every voice and game sound.</span></div>
+    <div class="f"><b>⏱ 3-2-1 countdown</b><span>Before you go live or start recording. Tap again to cancel.</span></div>
+  </div>
+</section>
+
+<section id="start">
+  <h2>🚀 Getting started</h2>
+  <h3>Where to use it</h3>
+  <table>
+    <tr><th>Device</th><th>How</th><th>Best for</th></tr>
+    <tr><td>Android phone</td><td>Install the <b>Asura Streaming</b> app</td><td>Camera streams, Shorts, sharing your phone game</td></tr>
+    <tr><td>Computer</td><td>Open the website in <b>Chrome or Edge</b>, or install the Windows app</td><td>The full studio: friends' games, Free layout, long streams</td></tr>
+    <tr><td>iPhone / other phones</td><td>Open the website in the browser</td><td>Joining as a camera and voice (iPhones can't share their screen)</td></tr>
+  </table>
+  <p>Get the Windows app and the Android app from the <a href="https://github.com/asura-akuma/Asura-Streaming-app/releases/latest" target="_blank" rel="noopener">download page</a>.</p>
+  <h3>Create your account</h3>
+  <ol>
+    <li>Open the app and tap <span class="k">Create account</span>. Pick a username and password.</li>
+    <li>You get a <b>recovery code</b>. Save it (screenshot or copy) – it gets you back in if you forget your password.</li>
+    <li>The same account works on every device: phone, computer and website.</li>
+  </ol>
+  <div class="tip">Forgot your password? On the login screen tap <span class="k">Forgot username or password?</span> and enter your recovery code.</div>
+</section>
+
+<section id="home">
+  <h2>🏠 The home screen</h2>
+  <table>
+    <tr><td><span class="k">GO LIVE</span></td><td>Opens the studio ready to stream.</td></tr>
+    <tr><td><span class="k">Record</span></td><td>Opens the studio in RECORD mode (saves a video, nothing goes online).</td></tr>
+    <tr><td><span class="k">Game</span></td><td>Android app: stream your phone game straight from the phone. Elsewhere: opens game-screen sharing.</td></tr>
+    <tr><td><span class="k">Shorts</span></td><td>Opens the studio in vertical 9:16.</td></tr>
+    <tr><td><span class="k">Play together</span></td><td>Goes to your friends list to invite people.</td></tr>
+  </table>
+  <p>At the bottom: <b>Home</b>, <b>Friends</b> (add friends, see who is online, invite – a red number shows new friend requests) and <b>Me</b> (log out, new recovery code, this guide).</p>
+</section>
+
+<section id="studio">
+  <h2>🎬 The studio</h2>
+  <p>On a phone the studio looks like a camera app: the picture fills the screen, tools are on the right, and the big round button is at the bottom. On a computer the same tools are in the panel beside the picture.</p>
+  <h3>Tools on the right</h3>
+  <table>
+    <tr><td>⟲ Flip</td><td>Switch between the front and back camera.</td></tr>
+    <tr><td>📷 Camera</td><td>Camera on or off (red = on).</td></tr>
+    <tr><td>🎙 Mic</td><td>Microphone on or off.</td></tr>
+    <tr><td>🎮 Screen</td><td>Share your game screen (computer, or Android app). Tap again to stop.</td></tr>
+    <tr><td>✨ Beauty</td><td>Smooth skin, brightness, colour and the filter looks.</td></tr>
+    <tr><td>🧩 Layout</td><td>How screens are placed, text, ticker, clock, logo, "Be right back" text.</td></tr>
+    <tr><td>▭ 16:9 / ▯ 9:16</td><td>Landscape or vertical (Shorts) picture. Can't change while live or recording.</td></tr>
+    <tr><td>🎚 Audio</td><td>The audio mixer.</td></tr>
+    <tr><td>☕ BRB</td><td>"Be right back" screen on/off.</td></tr>
+    <tr><td>⚙ Sources</td><td>Choose camera and mic, zoom and flashlight (if your phone has them).</td></tr>
+  </table>
+  <h3>At the bottom</h3>
+  <ul>
+    <li><b>Filter chips</b> – Original, Auto, Vivid, Night, Cinematic: one tap changes the look.</li>
+    <li><b>LIVE · RECORD · GAME</b> – what the big button does. GAME appears only in the Android app.</li>
+    <li><b>The big button</b> – starts and stops. Its label shows the time (and size while recording).</li>
+    <li><b>Invite</b> (left) – who is in the studio and what each person shows.</li>
+    <li><b>Where you go live</b> (right) – the service you picked; tap to change it.</li>
+  </ul>
+  <p>Panels slide up from the bottom. Close them with ✕ or by tapping the picture. <b>✕</b> at the top left leaves the studio.</p>
+</section>
+
+<section id="live">
+  <h2>🔴 Go live</h2>
+  <ol>
+    <li>Choose <span class="k">LIVE</span> and press the big button.</li>
+    <li>The first time it asks <b>"Where do you want to go live?"</b> – tap YouTube, Twitch, Facebook, Kick or Other.</li>
+    <li><b>YouTube:</b> tap <span class="k">Sign in with Google</span>, pick your Gmail account and allow YouTube. When you come back to the app, it counts down and goes live by itself on your own channel. Set a title and who can watch (Public, Unlisted, Private).</li>
+    <li><b>Twitch, Facebook, Kick, Other:</b> paste your stream key once (the panel tells you where to find it) and tap <span class="k">● Go live now</span>.</li>
+    <li>From then on the big button goes straight to live. Tap it again to end the stream.</li>
+  </ol>
+  <h3>Where to find your stream key</h3>
+  <table>
+    <tr><td>YouTube</td><td>YouTube Studio → Create → Go live → Stream → copy "Stream key"</td></tr>
+    <tr><td>Twitch</td><td>Creator Dashboard → Settings → Stream → "Primary Stream key"</td></tr>
+    <tr><td>Facebook</td><td>Live video → Streaming software → "Stream key"</td></tr>
+    <tr><td>Kick</td><td>Creator Dashboard → Settings → Stream URL &amp; Key</td></tr>
+    <tr><td>Other</td><td>Paste the server address (rtmp://…) and the key from your service</td></tr>
+  </table>
+  <p>Each service keeps its own key on your device. <b>Quality</b>: 720p 30 fps works on most connections (about 4 Mbps upload); pick 1080p only with fast upload.</p>
+  <div class="tip">Viewers see you about 10–20 seconds after you start. The status shows "LIVE · fps · kbps · healthy" when everything is fine.</div>
+  <div class="warn">First time on YouTube? Live streaming must be turned on for your channel at youtube.com/features – the first time can take up to 24 hours.</div>
+</section>
+
+<section id="record">
+  <h2>⏺ Record a video</h2>
+  <ol>
+    <li>Choose <span class="k">RECORD</span> and press the big button (3-2-1 countdown).</li>
+    <li>Everything in the picture is recorded: games, faces, friends, filters, text and all the sound.</li>
+    <li>Press the big button again to stop.</li>
+  </ol>
+  <ul>
+    <li><b>Android app:</b> videos are saved in <b>Documents › Asura Streaming</b>.</li>
+    <li><b>Computer:</b> press <span class="k">📁 Choose where to save</span> in the Record panel; otherwise the video downloads when you stop.</li>
+    <li>You can record and be live at the same time.</li>
+  </ul>
+</section>
+
+<section id="friends">
+  <h2>👥 Play with friends</h2>
+  <h3>1 · Add a friend (once)</h3>
+  <ol>
+    <li>Go to <b>Friends</b>, type your friend's username and tap <span class="k">Add</span>.</li>
+    <li>Your friend accepts the request in their Friends tab.</li>
+  </ol>
+  <h3>2 · Invite them into your studio</h3>
+  <ol>
+    <li>Open the studio. When your friend shows <b>Online</b>, tap <span class="k">Invite</span>.</li>
+    <li>Their app rings – they tap <span class="k">Join</span>.</li>
+    <li>They turn on their camera, mic and <span class="k">🎮 Screen</span> (their game).</li>
+  </ol>
+  <h3>3 · Choose who is on screen</h3>
+  <p>In <b>Invite / Who's in</b> every person has switches: 🖥 screen · 🙂 face · 🎙 voice · 🎮 game sound.</p>
+  <ul>
+    <li><span class="k">👥 Everyone</span> – everyone's screen (up to 4), faces and voices.</li>
+    <li><span class="k">🙋 Only my screen</span> – your game; everyone's faces and voices stay.</li>
+    <li><span class="k">🙂 Faces only</span> – no games, like a video call.</li>
+    <li><span class="k">★ Main</span> on a person puts their screen first (big in Spotlight). <span class="k">Only this screen</span> shows only their game – use it to <b>switch to your friend's game</b>, tap <span class="k">Only this screen</span> on yourself to switch back to your game, or <span class="k">👥 Everyone</span> to show all games again.</li>
+  </ul>
+  <h3>Best setup: two phones playing + a computer as the studio</h3>
+<pre>  YOUR PHONE (your game) ──┐
+                           ├──► Asura server ──► COMPUTER (studio) ──► Live or Record
+  FRIEND'S PHONE (game) ───┘                     (same account as your phone)</pre>
+  <ol>
+    <li>On the computer, log in and open the studio.</li>
+    <li>Your phone: log in with the <b>same account</b>. On the computer press <span class="k">📱 Add my phone camera</span>; on the phone tap <span class="k">Use as camera</span>. Then tap <span class="k">🎮 Screen</span> on the phone and open your game.</li>
+    <li>Your friend: logs in with <b>their own account</b> on their phone, joins from your invite, taps <span class="k">🎮 Screen</span> and opens their game.</li>
+    <li>Both games appear on the computer. Arrange them with a layout (or <b>✋ Free</b>), then press LIVE or RECORD.</li>
+  </ol>
+  <div class="tip">Game pictures travel through the Asura server, so they work from anywhere. Cameras and voices go directly between devices.</div>
+  <h3>Join a friend's studio</h3>
+  <p>When a friend invites you, tap <span class="k">Join</span>. Share your camera, mic and game. Tick <b>"Also go live on my YouTube channel"</b> if you want the same stream on your own channel too.</p>
+</section>
+
+<section id="layout">
+  <h2>🧩 Layouts – size and place of each screen</h2>
+  <table>
+    <tr><td>Side by side / grid</td><td>1 screen fills the picture, 2 side by side, 3–4 in a grid.</td></tr>
+    <tr><td>Top / bottom</td><td>2 screens on top of each other.</td></tr>
+    <tr><td>Spotlight</td><td>The ★ screen big, the others small in the corner.</td></tr>
+    <tr><td>✋ Free</td><td>You decide: <b>drag</b> a screen to move it, <b>drag its red corner ◢</b> to resize it. The screen you touched last is on top. Places are remembered for each friend. <span class="k">Reset</span> puts them back.</td></tr>
+  </table>
+  <p>Also in Layout: <b>Game fit</b> (fill and crop, or show the whole screen), face shape and size, name tags.</p>
+  <div class="tip">The dashed boxes and red corners in Free layout are only on your screen – viewers and recordings never see them.</div>
+</section>
+
+<section id="look">
+  <h2>✨ Filters and extras</h2>
+  <ul>
+    <li><b>Beauty &amp; filters</b> (✨): smooth skin, brightness, contrast, colour, and the looks Auto, Vivid, Night boost, Cinematic.</li>
+    <li><b>Title</b> text at the top of the stream.</li>
+    <li><b>Scrolling ticker</b> – a moving line of text at the bottom.</li>
+    <li><b>Clock</b> on the stream.</li>
+    <li><b>Logo</b> – upload a picture and pick a corner.</li>
+    <li><b>Be right back</b> – tap ☕; you can change its message in Layout.</li>
+    <li><b>Shorts 9:16</b> – tap ▭ 16:9 to switch to vertical.</li>
+    <li><b>Example mode</b> (Layout) fills the preview with sample friends so you can try layouts alone. It never goes live.</li>
+  </ul>
+</section>
+
+<section id="audio">
+  <h2>🎚 Sound</h2>
+  <ul>
+    <li><b>Audio mixer</b> (🎚): a volume slider for every voice and every game sound.</li>
+    <li><b>Game sound on a computer:</b> when sharing, choose <b>Entire screen</b> and tick <b>Share system audio</b>. A single window has no sound.</li>
+    <li><b>Game sound on Android:</b> needs Android 10 or newer. Some games block sound capture.</li>
+    <li>Use headphones to stop echo.</li>
+  </ul>
+</section>
+
+<section id="game">
+  <h2>🎮 GAME mode (Android, phones only)</h2>
+  <p>Stream your phone game without a computer: the server sends it straight to your live service.</p>
+  <ol>
+    <li>In the studio choose <span class="k">GAME</span>, pick where to go live, press the big button.</li>
+    <li>Android asks to start recording / casting – tap <span class="k">Start</span>. Then open your game.</li>
+    <li>A floating selfie bubble shows your camera; your mic and the game sound are included.</li>
+    <li>A friend can send their phone game too (<span class="k">🎮 Send my phone game</span>) – both games appear split top/bottom or side by side.</li>
+    <li>Stop from the app or from the notification.</li>
+  </ol>
+  <div class="warn">GAME mode can't record and has fixed layouts. For recording, Free layout and all the extras, use the computer studio setup in "Play with friends".</div>
+</section>
+
+<section id="account">
+  <h2>👤 Account</h2>
+  <ul>
+    <li><b>Me</b> tab: log out, make a new recovery code, open this guide, privacy policy.</li>
+    <li><b>Use this device as a camera:</b> log in with the same account; when your computer presses "Add my phone camera", the phone asks to join.</li>
+    <li>Your stream keys stay only on your device.</li>
+  </ul>
+</section>
+
+<section id="problems">
+  <h2>🛠 Problems?</h2>
+  <table>
+    <tr><td>Stuck on "Connecting…"</td><td>Check the stream key and that live streaming is enabled on your channel. Tap the big button to cancel and try again.</td></tr>
+    <tr><td>Friend's camera doesn't show</td><td>Check both are online. Very strict networks (some offices, mobile data) may block the direct connection – try Wi-Fi.</td></tr>
+    <tr><td>Phone game doesn't show</td><td>Keep the Asura app running; allow "Start recording" when Android asks; Android 10+ for game sound.</td></tr>
+    <tr><td>Stream stutters</td><td>Pick 720p 30 fps, use Wi-Fi, close other apps. The status line says "healthy" when it's fine.</td></tr>
+    <tr><td>Can't find my recording</td><td>Android: Files → Documents → Asura Streaming. Computer: the folder you chose, or Downloads.</td></tr>
+    <tr><td>Picture pauses on a computer</td><td>Don't minimise the browser while live – a second monitor is ideal.</td></tr>
+    <tr><td>Forgot password</td><td>Login → "Forgot username or password?" → your recovery code.</td></tr>
+  </table>
+</section>
+
+<footer>Asura Streaming · <a href="privacy.html">Privacy Policy &amp; Terms</a></footer>
+</main>
+<script>
+  // "Back" returns to where you came from (the app or the website)
+  var inApp = window.parent !== window; // opened on top of the studio
+  var hops = 0;
+  window.addEventListener('hashchange', function () { hops++; });
+  if (inApp) document.getElementById('backLink').textContent = '✕ Close';
+  document.getElementById('backLink').addEventListener('click', function (e) {
+    if (inApp) { e.preventDefault(); window.parent.postMessage('asura-help-close', location.origin); return; }
+    // section links add steps to the history: skip all of them back to the app
+    if (history.length > 1 && document.referrer && new URL(document.referrer).origin === location.origin) { e.preventDefault(); history.go(-(hops + 1)); }
+  });
+</script>
+</body>
+</html>

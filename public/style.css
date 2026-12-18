@@ -405,3 +405,17 @@ body:not(.has-gc) .game-only { display: none !important; }
 .free-box.moving { border-style: solid; border-color: #ff3b5c; background: #ff3b5c14; }
 .free-box span { position: absolute; left: 6px; top: 6px; padding: 2px 8px; border-radius: 999px; background: #000a; font-size: 11px; color: #fff; pointer-events: none; }
 .free-grip { position: absolute; right: -2px; bottom: -2px; width: 34px; height: 34px; display: grid; place-items: center; background: #ff3b5c; color: #fff; border-radius: 10px 0 6px 0; font-style: normal; font-size: 16px; cursor: nwse-resize; touch-action: none; }
+
+/* ---------- user guide */
+.help-card { display: flex; align-items: center; gap: 12px; text-decoration: none; color: inherit; }
+.help-card i { font-style: normal; font-size: 20px; width: 40px; height: 40px; display: grid; place-items: center; border-radius: 12px; background: #8a5cff2e; flex: none; }
+.help-card div { flex: 1; display: flex; flex-direction: column; }
+.help-card small { color: var(--muted); }
+.help-card span { font-size: 22px; color: var(--muted); }
+.help-link { display: block; margin-top: 12px; color: #a98bff; text-decoration: none; font-size: 13px; font-weight: 600; }
+.help-overlay { position: fixed; inset: 0; z-index: 100; background: #0a0c11; }
+.help-overlay iframe { width: 100%; height: 100%; border: 0; display: block; }
+@media (max-width: 700px), (orientation: landscape) and (max-height: 540px) {
+  .view-studio #helpTopBtn { margin-left: auto; width: 36px; height: 36px; padding: 0; border-radius: 50%; font-size: 0; background: #0007; border: 0; }
+  .view-studio #helpTopBtn::before { content: '❔'; font-size: 17px; }
+}

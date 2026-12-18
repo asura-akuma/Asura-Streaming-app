@@ -622,7 +622,7 @@ function enterStudio(role, j) {
     $('#guestAir').hidden = true;
     $('#guestTitle').textContent = IS_PHONE_CAM ? '📱 Phone camera' : `In ${host}'s studio`;
     $('#guestHint').textContent = IS_PHONE_CAM
-      ? 'Prop the phone up facing you and keep the app open. Use ⟲ Flip to switch cameras.'
+      ? (PHONE_SCREEN ? 'Your camera goes to your studio. Want to play on this phone? Tap 🎮 Screen, then open your game – it shows in your studio.' : 'Prop the phone up facing you and keep the app open. Use ⟲ Flip to switch cameras.')
       : 'Share your game screen, camera and mic below. The big picture shows the live stream preview.';
     $('#guestEmpty').textContent = IS_PHONE_CAM ? 'Starting camera…' : 'Share your game screen – the stream preview appears here.';
     setConn('Connecting…');
@@ -774,13 +774,23 @@ function railAction(act) {
   if (act === 'mic') return local.mic ? stopMic() : startMic();
   if (act === 'screen') return local.screen || local.phoneScreen ? stopScreen() : startScreen();
   if (act === 'shape') return setShape(!s.vertical);
+  if (act === 'help') return openHelp();
   if (act === 'brb') {
     brbOn = !brbOn;
     $('#railBrb').classList.toggle('on', brbOn);
     return toast(brbOn ? '“Be right back” screen is on – viewers see it instead of you. Tap ☕ again to come back.' : 'Welcome back – you are on screen again.', 3500);
   }
 }
+// the guide opens on top of the studio, so a stream or recording keeps going
+function openHelp() {
+  const f = $('#helpFrame');
+  if (!f.src) f.src = 'help.html';
+  $('#helpOverlay').hidden = false;
+}
+function closeHelp() { $('#helpOverlay').hidden = true; }
+window.addEventListener('message', (e) => { if (e.origin === location.origin && e.data === 'asura-help-close') closeHelp(); });
 function bindStudioUI() {
+  $('#helpTopBtn').onclick = openHelp;
   for (const b of $$('[data-go]')) b.onclick = () => (b.classList.contains('on') ? closeSheet() : openSheet(b.dataset.go));
   for (const b of $$('[data-act]')) b.onclick = () => railAction(b.dataset.act);
   $('#sheetClose').onclick = closeSheet;
@@ -2632,6 +2642,10 @@ function renderDest() {
 }
 function bindPlatforms() {
   for (const b of $$('#platGrid button')) b.onclick = () => { if (!live && gcState === 'off') setPlatform(b.dataset.plat); };
+  if (!s.platform && localStorage.getItem('asura.key')) {
+    const r = s.rtmp || '';
+    s.platform = r === 'custom' ? 'custom' : r.includes('twitch') ? 'twitch' : r.includes('facebook') ? 'facebook' : r.includes('live-video.net') ? 'kick' : 'youtube';
+  }
   setPlatform(s.platform);
 }
 // "Go live now" in the panel: same as the big button
@@ -2652,6 +2666,8 @@ async function loadYouTube() {
 }
 function useYouTubeAccount() { return s.platform === 'youtube' && ytState.available && !$('#useKey').checked; }
 function renderYouTube() {
+  // already signed in with Google from before: YouTube is the service, no need to pick it again
+  if (ytState.connected && !s.platform) return setPlatform('youtube');
   $('#ytBox').hidden = !ytState.available || s.platform !== 'youtube';
   $('#ytOff').hidden = ytState.connected;
   $('#ytOn').hidden = !ytState.connected;
@@ -2680,7 +2696,7 @@ function bindYouTubeUI() {
     try {
       const r = await api('/youtube/start', {});
       openExternal(r.url);
-      liveAfterSignIn = true;
+      liveAfterSignIn = ROLE === 'host';
       toast('Pick your Gmail account in the browser that opened and allow YouTube. You go live as soon as you come back.', 9000);
       clearInterval(ytPoll);
       const until = Date.now() + 5 * 60 * 1000;
